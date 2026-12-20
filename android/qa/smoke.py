@@ -1,75 +1,117 @@
-"""Smoke test on a disposable emulator, never on a personal device."""
-import re
+"""Verify rendered pixels and persisted ink on a disposable Android emulator.
+
+Android 15's shell uiautomator dump can stall in a WebView. Locate the two
+green shelf actions, paper and pen palette on the actual rendered display.
+"""
+import io
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+
+from PIL import Image, ImageChops
+
 
 PACKAGE = "io.readbook.reader.test"
+ACTIVITY = PACKAGE + "/io.readbook.MainActivity"
 
 
 def stage(message):
-    print("::notice::" + str(message).replace("\n", " ")[:720], flush=True)
+    print("::notice::" + str(message).replace("\n", " ")[:700], flush=True)
 
 
-def adb(*args, timeout=20):
+def adb(*args, timeout=30):
     return subprocess.check_output(["adb", *args], text=True, timeout=timeout)
+
+
+def screen():
+    raw = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=25)
+    return Image.open(io.BytesIO(raw)).convert("RGB")
+
+
+def mask(img, color):
+    difference = ImageChops.difference(img, Image.new("RGB", img.size, color))
+    r, g, b = difference.split()
+    return ImageChops.lighter(ImageChops.lighter(r, g), b).point(
+        [255 if i <= 4 else 0 for i in range(256)]
+    )
+
+
+def wait_screen(label, check):
+    start = time.monotonic()
+    while time.monotonic() - start < 35:
+        img = screen()
+        value = check(img)
+        if value:
+            stage((label, value))
+            return value
+        time.sleep(1)
+    stage((label, img.size, sorted(img.getcolors(1 << 24), reverse=True)[:8]))
+    raise AssertionError(label)
+
+
+def resume_button(img):
+    w, h = img.size
+    green = mask(img, "#1a5a50")
+    # Two separated rows of filled buttons, register and resume.
+    rows = green.resize((1, h), Image.Resampling.BOX)
+    groups = []
+    for y in range(h):
+        if rows.getpixel((0, y)) < 12:
+            continue
+        if not groups or groups[-1][-1] < y - 2:
+            groups.append([])
+        groups[-1].append(y)
+    buttons = [g for g in groups if len(g) > 20]
+    if len(buttons) != 2:
+        return None
+    last = buttons[-1]
+    box = green.crop((0, last[0], w, last[-1]+1)).getbbox()
+    return (box[0]+box[2])//2, last[len(last)//2]
+
+
+def paper(img):
+    w,h = img.size
+    if not all(mask(img, c).getbbox() for c in ("#20599b","#b83239","#ffcd36")):
+        return None
+    box = mask(img, "#fffef9").getbbox()
+    if box and box[2]-box[0] > w*0.65 and box[3]-box[1] > h*0.35:
+        return box
+
+
+def launch():
+    stage(adb("shell", "am", "start", "-n", ACTIVITY))
+    x,y = wait_screen("Shelf rendered", resume_button)
+    adb("shell","input","tap",str(x),str(y))
+    return wait_screen("Paper and pen palette rendered",paper)
+
+
+def has_stroke(img):
+    # Require a continuous trail across most of the swipe, not one dark pixel.
+    line = mask(img.crop((x1,y-12,x2,y+13)), "#242d38")
+    hits = sum(any(line.getpixel((x,j)) for j in range(25)) for x in range(x2-x1))
+    return hits > (x2-x1)*0.85
 
 
 def failed(kind, exc, tb):
     print("::error::" + repr(exc).replace("\n", " ")[:320], flush=True)
-    logs = adb("logcat", "-d", "-t", "800", "-s", "AndroidRuntime:E", "chromium:E", "ActivityTaskManager:W")
-    for line in [l for l in logs.splitlines() if "Exception" in l or "Error" in l or "ANR" in l][:5]:
+    logs = adb("logcat", "-d", "-t", "1200", "-s", "AndroidRuntime:E", "chromium:E")
+    for line in [l for l in logs.splitlines() if "Exception" in l or "Error" in l][:5]:
         stage(line[:300])
 
 
 sys.excepthook = failed
 assert adb("get-serialno").strip().startswith("emulator-")
-
-
-def find(label):
-    seen = []
-    for _ in range(5):
-        try:
-            adb("shell", "uiautomator", "dump", "/sdcard/screen.xml", timeout=12)
-            xml = adb("exec-out", "cat", "/sdcard/screen.xml")
-            tree = ET.fromstring(xml)
-        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-            stage(repr(e))
-            continue
-        seen = []
-        for node in tree.iter("node"):
-            words = [node.get("text"), node.get("content-desc")]
-            seen.extend(x for x in words if x)
-            if any(x and label in x for x in words):
-                return list(map(int, re.findall(r"\d+", node.get("bounds"))))
-        time.sleep(1)
-    stage("Wanted " + label + " got " + str(seen[:30]))
-    raise AssertionError(label)
-
-
-def launch():
-    stage(adb("shell", "am", "start", "-n", PACKAGE + "/io.readbook.MainActivity"))
-    time.sleep(4)
-    windows = adb("shell", "dumpsys", "window", "windows")
-    stage([l for l in windows.splitlines() if "mCurrentFocus" in l or "Window{" in l and PACKAGE in l][:3])
-    find("나의 서재")
-    stage("Library loaded")
-
-
-def tap(label):
-    x, y, u, v = find(label)
-    adb("shell", "input", "tap", str((x + u) // 2), str((y + v) // 2))
-
-
-stage(adb("install", "-r", "test.apk", timeout=90))
+adb("shell","wm","size","1200x1920")
+adb("shell","wm","density","240")
+stage(adb("install","-r","test.apk",timeout=90))
+left,top,right,bottom=launch()
+x1,x2=left+(right-left)//4,right-(right-left)//4
+y=(top+bottom)//2
+assert not has_stroke(screen())
+adb("shell","input","stylus","swipe",str(x1),str(y),str(x2),str(y),"950")
+time.sleep(2)
+wait_screen("Stylus stroke rendered",has_stroke)
+adb("shell","am","force-stop",PACKAGE)
+stage(adb("install","-r","test.apk",timeout=90))
 launch()
-tap("이어서 기록하기")
-find("저장됨")
-stage("Opened a book and saved the first page")
-adb("shell", "am", "force-stop", PACKAGE)
-stage(adb("install", "-r", "test.apk", timeout=90))
-launch()
-tap("독서 기록")
-find("자유 메모")
-stage("Page persisted across reinstall")
+wait_screen("Ink survived app restart and APK reinstall",has_stroke)
