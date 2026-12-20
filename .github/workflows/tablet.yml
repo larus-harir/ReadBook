@@ -28,7 +28,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: default
-          profile: pixel_2
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none -skin 800x1280 -dpi-device 160
           ram-size: 3072M
           cores: 2
           script: python3 android/qa/smoke.py

@@ -88,7 +88,9 @@ def paper(img):
 
 def launch():
     stage(adb("shell", "am", "start", "-n", ACTIVITY))
-    time.sleep(4)
+    time.sleep(5)
+    stage("PID " + adb("shell","pidof",PACKAGE))
+    stage([l for l in adb("shell","dumpsys","activity","activities").splitlines() if "mResumedActivity" in l or "topResumedActivity" in l][:2])
     x,y = wait_screen("Shelf rendered", resume_button)
     adb("shell","input","tap",str(x),str(y))
     return wait_screen("Paper and pen palette rendered",paper)
@@ -103,15 +105,17 @@ def has_stroke(img):
 
 def failed(kind, exc, tb):
     print("::error::" + repr(exc).replace("\n", " ")[:320], flush=True)
-    logs = adb("logcat", "-d", "-t", "1200", "-s", "AndroidRuntime:E", "chromium:E")
+    logs = adb("logcat", "-d", "-t", "3000")
+    for event in ("Displayed io.readbook", "ANR in ", "FATAL EXCEPTION", "chromium: [", "WebViewFactory: Loading", "E EGL", "crash_dump", "OutOfMemoryError"):
+        stage([line[:220] for line in logs.splitlines() if event in line][-1:])
     for line in [l for l in logs.splitlines() if "Exception" in l or "Error" in l][:5]:
         stage(line[:300])
 
 
 sys.excepthook = failed
 assert adb("get-serialno").strip().startswith("emulator-")
-adb("shell","wm","size","800x1280")
-adb("shell","wm","density","160")
+stage(adb("shell","wm","size"))
+stage(adb("shell","wm","density"))
 stage(("Capture ready",screen().size))
 stage(adb("install","-r","test.apk",timeout=90))
 left,top,right,bottom=launch()
