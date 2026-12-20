@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "preview": "vite preview --strictPort --bypass-lock",
     "test": "playwright test",
     "check": "npm run build && npm test"
   },
