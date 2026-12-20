@@ -65,7 +65,12 @@ def resume_button(img):
     if len(buttons) != 2:
         return None
     last = buttons[-1]
-    box = green.crop((0, last[0], w, last[-1]+1)).getbbox()
+    crop = green.crop((0, last[0], w, last[-1]+1))
+    # Ignore the thin progress bar and neighboring type in the same row.
+    columns = crop.resize((w, 1), Image.Resampling.BOX)
+    box = columns.point([255 if v > 150 else 0 for v in range(256)]).getbbox()
+    if not box:
+        return None
     return (box[0]+box[2])//2, last[len(last)//2]
 
 
