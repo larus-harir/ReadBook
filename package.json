@@ -7,7 +7,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --strictPort --bypass-lock",
     "test": "playwright test",
-    "check": "npm run build && npm test"
+    "check": "npm run build && npm test",
+    "test:sync": "TEST_SYNC=1 playwright test tests/sync.spec.ts",
+    "deploy": "npm run build && node cloud/deploy.mjs",
+    "setup:cloud": "npm run build && node cloud/deploy.mjs --setup"
   },
   "dependencies": {
     "@tesseract.js-data/kor": "^1.0.0",
@@ -25,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "wrangler": "^4.176.0"
   }
 }

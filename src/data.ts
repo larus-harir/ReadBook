@@ -1,3 +1,4 @@
+import type { Snapshot } from "./sync";
 import { openDB } from "idb";
 import { z } from "zod";
 
@@ -27,7 +28,7 @@ const bookSchema = z.object({
   last: str.optional(),
 });
 export type Book = z.infer<typeof bookSchema>;
-const point = z.object({ x: num, y: num, p: num });
+const point = z.object({ x: num, y: num, p: num, time: num.optional() });
 export type Point = z.infer<typeof point>;
 const stroke = z.object({
   points: z.array(point).min(1),
@@ -41,6 +42,8 @@ const pageSchema = z.object({
   book: id,
   round: num.int().positive(),
   created: num,
+  readDate: str.optional(),
+  organized: z.boolean().optional(),
   activity: z.array(z.object({ start: num, end: num })).optional(),
   updated: num,
   position: num.nonnegative(),
@@ -164,7 +167,17 @@ export async function load(): Promise<Library> {
   return schema.parse({ version: 1, books, pages });
 }
 // Compare revisions within the write transaction so stale tabs cannot overwrite new notes.
-export async function persist(prev: Library | null, next: Library) {
+export async function isCurrent() {
+  return ((await (await db).get("meta", "revision")) ?? 0) === revision;
+}
+export async function checkpoint(): Promise<Snapshot | undefined> {
+  return (await db).get("meta", "checkpoint");
+}
+export async function persist(
+  prev: Library | null,
+  next: Library,
+  checkpoint?: Snapshot,
+) {
   const tx = (await db).transaction(["books", "pages", "meta"], "readwrite");
   const meta = tx.objectStore("meta");
   const done = tx.done;
@@ -183,11 +196,16 @@ export async function persist(prev: Library | null, next: Library) {
     }
     for (const id of old.keys()) store.delete(id);
   }
+  if (checkpoint) meta.put(checkpoint, "checkpoint");
   meta.put(revision + 1, "revision");
   await done;
   revision++;
 }
 export function download(name: string, text: string) {
+  if (window.Tablet)
+    return window.Tablet.postMessage(
+      JSON.stringify({ type: "save", name, text }),
+    );
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
     new Blob([text], { type: "text/plain;charset=utf-8" }),

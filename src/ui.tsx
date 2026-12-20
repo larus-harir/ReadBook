@@ -222,11 +222,15 @@ export function progress(b: Book) {
       : 0;
 }
 export function Shelf({
+  data,
+  enter,
   books,
   open,
   edit,
   add,
 }: {
+  data: Library;
+  enter: (p: Page) => void;
   books: Book[];
   open: (b: Book) => void;
   edit: (b: Book) => void;
@@ -234,6 +238,10 @@ export function Shelf({
 }) {
   const [filter, setFilter] = useState("전체");
   const [sort, setSort] = useState("최근순");
+  const recent = data.pages
+    .filter((p) => !p.organized)
+    .sort((a, b) => b.updated - a.updated)
+    .slice(0, 3);
   const current = books.find((b) => b.status === "읽는 중");
   const visible = books.filter((b) => filter === "전체" || b.status === filter);
   if (sort === "제목순")
@@ -249,37 +257,44 @@ export function Shelf({
         </button>
       </header>
       {current && (
-        <section className="hero">
+        <section className="resume">
           <button
-            aria-label="최근 책 열기"
             className="featured"
+            aria-label="최근 책 열기"
             onClick={() => open(current)}
           >
             <Cover b={current} />
           </button>
-          <div className="heroText">
-            <div className="eyebrow">
-              <span className="dot" />
-              최근 읽은 책
-            </div>
+          <div className="grow">
+            <small>이어서 읽기 · {current.round}회차</small>
             <h2>{current.title}</h2>
             <div className="by">{current.author}</div>
             <div className="row meter">
               {current.total > 0 && (
-                <>
-                  <progress max="100" value={progress(current)} />
-                  <b>{progress(current)}%</b>
-                  <span>·</span>
-                </>
+                <progress max="100" value={progress(current)} />
               )}
               {current.position || 1}
               {current.total ? " / " + current.total : ""}쪽
             </div>
-            <button className="primary" onClick={() => open(current)}>
-              <PenLine />
-              이어서 기록하기
-            </button>
           </div>
+          <button className="primary" onClick={() => open(current)}>
+            <PenLine />
+            이어서 기록하기
+          </button>
+        </section>
+      )}
+      {!window.Tablet && recent.length > 0 && (
+        <section className="inbox">
+          <h2>정리를 기다리는 기록</h2>
+          {recent.map((p) => (
+            <button key={p.id} onClick={() => enter(p)}>
+              <span>{data.books.find((b) => b.id === p.book)?.title}</span>
+              <strong>{p.title || p.transcript || p.memo || p.kind}</strong>
+              <small>
+                {p.readDate || new Date(p.created).toLocaleDateString("sv-SE")}
+              </small>
+            </button>
+          ))}
         </section>
       )}
       <header className="filters">
@@ -357,8 +372,10 @@ export function PageList({
               </small>
               <strong>{p.title || p.memo || p.transcript || p.kind}</strong>
               <small>
-                {new Date(p.updated).toLocaleString("ko-KR")} · {p.kind}{" "}
-                {p.tags}
+                {p.organized ? "정리 완료" : "미정리"} · 독서{" "}
+                {p.readDate || new Date(p.created).toLocaleDateString("sv-SE")}{" "}
+                · 수정 {new Date(p.updated).toLocaleDateString("sv-SE")} ·{" "}
+                {p.kind} {p.tags}
               </small>
             </div>
           </button>
@@ -401,7 +418,8 @@ export function Archive({
 }) {
   const [query, setQuery] = useState("");
   const [book, setBook] = useState("");
-  const [sort, setSort] = useState("날짜순");
+  const [sort, setSort] = useState("독서일순");
+  const [inbox, setInbox] = useState(false);
   const keys = query.toLowerCase().trim().split(/\s+/);
   const match = (...parts: string[]) =>
     keys.every((k) => parts.join(" ").toLowerCase().includes(k));
@@ -417,6 +435,7 @@ export function Archive({
     .filter((p) => {
       const b = data.books.find((b) => b.id === p.book)!;
       return (
+        (!inbox || !p.organized) &&
         (!book || p.book === book) &&
         match(
           ...fields(b),
@@ -430,12 +449,23 @@ export function Archive({
       );
     })
     .sort((a, b) =>
-      sort === "날짜순" ? b.updated - a.updated : a.position - b.position,
+      sort === "독서일순"
+        ? (
+            b.readDate || new Date(b.created).toLocaleDateString("sv-SE")
+          ).localeCompare(
+            a.readDate || new Date(a.created).toLocaleDateString("sv-SE"),
+          ) || b.created - a.created
+        : sort === "수정일순"
+          ? b.updated - a.updated
+          : a.position - b.position,
     );
   return (
     <main>
       <h1>{search ? "통합 검색" : "독서 기록"}</h1>
       <div className="row find">
+        <button aria-pressed={inbox} onClick={() => setInbox(!inbox)}>
+          미정리만
+        </button>
         <input
           type="search"
           autoFocus={search}
@@ -460,7 +490,8 @@ export function Archive({
           value={sort}
           onChange={(e) => setSort(e.target.value)}
         >
-          <option>날짜순</option>
+          <option>독서일순</option>
+          <option>수정일순</option>
           <option>페이지순</option>
           <option>세션별</option>
         </select>

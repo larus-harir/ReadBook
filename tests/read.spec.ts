@@ -287,7 +287,7 @@ test("서로 다른 서재를 파일로 병합하고 중복 방지", async ({
   for (let i = 0; i < 2; i++) {
     await btn(q, "설정").click();
     q.once("dialog", (d) => d.accept());
-    await q.locator("dialog input").setInputFiles(file);
+    await q.locator("dialog input[type=file]").setInputFiles(file);
     await expect(q.locator(".book")).toHaveCount(2);
     await expect(q.getByRole("dialog")).toHaveCount(0);
   }
@@ -330,4 +330,42 @@ test("한 세션 안에서 여러 페이지를 열고 다시 찾기", async ({ p
   await expect(p.locator(".session .records button")).toHaveCount(2);
   await p.locator(".session button").filter({ hasText: "앞 페이지" }).click();
   await expect(note(p)).toHaveValue("앞 페이지");
+});
+test("태블릿 연결 형식, 필압 저장과 디지털 잉크 결과 보존", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() => {
+    const win = window as any;
+    win.Tablet = {
+      postMessage(raw: string) {
+        const m = JSON.parse(raw);
+        if (m.type === "bounds") win.sheet = m.sheet;
+        if (m.type === "recognize")
+          win.inkResult(m.id, m.ink.length === 1 ? "테스트 결과" : "");
+      },
+    };
+  });
+  await register(p);
+  await p.waitForFunction(() => !!(window as any).sheet);
+  await p.evaluate(() => {
+    const w = window as any;
+    w.receiveInk({
+      page: w.sheet.page,
+      id: 1,
+      points: [
+        { x: 100, y: 100, p: 0.5, time: 101 },
+        { x: 150, y: 140, p: 0.8, time: 140 },
+      ],
+      marker: false,
+      width: 4,
+      color: "#535353",
+    });
+  });
+  await expect(p.locator(".saved")).toHaveText("저장됨");
+  await p.reload();
+  await btn(p, "이어서 기록하기").click();
+  expect(await ink(p)).toBe(true);
+  await btn(p, "텍스트 변환").click();
+  await btn(p, "전체 필기 인식").click();
+  await expect(p.locator("textarea")).toHaveValue("테스트 결과");
 });

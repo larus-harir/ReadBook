@@ -1,3 +1,5 @@
+import { useStylus, digitalInk, tablet } from "./tablet";
+import { flushSync } from "react-dom";
 import { useRef, useLayoutEffect, type PointerEvent as PE } from "react";
 import type { Page, Point, Stroke } from "./data";
 export const W = 900,
@@ -100,6 +102,16 @@ export function Paper({
     tool: Tool;
     scroll: number[];
   } | null>(null);
+  useStylus(
+    layer,
+    page.id,
+    !!active && (tool === "펜" || tool === "형광펜"),
+    { size: width, color, marker: tool === "형광펜", penOnly },
+    (stroke) =>
+      flushSync(() =>
+        commit?.({ ink: [...page.ink, stroke], photos: page.photos }),
+      ),
+  );
   const previous = useRef<Stroke[]>([]);
   useLayoutEffect(() => {
     const old = previous.current;
@@ -266,6 +278,7 @@ export function Paper({
 export async function recognize(page: Page, box?: Box) {
   const ink = box ? page.ink.filter((s) => selected(box, s)) : page.ink;
   if (!ink.length) throw Error("인식할 필기가 없습니다.");
+  if (tablet) return digitalInk(ink);
   // Split lines at clear horizontal gaps. Avoid separating the components of one Korean syllable.
   const bands = ink
     .map((stroke) => {

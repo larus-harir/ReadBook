@@ -1,3 +1,4 @@
+import { CloudSettings, useCloud, type Snapshot } from "./sync";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -29,7 +30,7 @@ import "./style.css";
 
 const brand = document.title;
 const root = createRoot(document.getElementById("root")!);
-if (import.meta.env.PROD && "serviceWorker" in navigator)
+if (!window.Tablet && import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker
     .register("./sw.js")
     .catch(() => console.warn("오프라인 설치 실패"));
@@ -63,7 +64,7 @@ function App({ initial }: { initial: Library }) {
   const book = data.books.find((b) => b.id === page?.book);
   const books = [...data.books].sort((a, b) => b.updated - a.updated);
   useEffect(() => {
-    if (import.meta.env.PROD && "serviceWorker" in navigator)
+    if (!window.Tablet && import.meta.env.PROD && "serviceWorker" in navigator)
       navigator.serviceWorker.ready.then(() => ready(true));
     document.documentElement.classList.toggle("dark", dark);
     localStorage.theme = dark ? "dark" : "light";
@@ -87,6 +88,17 @@ function App({ initial }: { initial: Library }) {
       window.removeEventListener("popstate", back);
     };
   }, [failure]);
+  const snapshots = useRef(new WeakMap<Library, Snapshot>());
+  const cloud = useCloud(
+    data,
+    () => !writing.current && !failure && latest.current === data && !form,
+    (snapshot) => {
+      snapshots.current.set(snapshot.library, snapshot);
+      theme(snapshot.theme === "dark");
+      change(snapshot.library);
+    },
+    dark,
+  );
   async function flush() {
     if (writing.current) return;
     writing.current = true;
@@ -94,7 +106,7 @@ function App({ initial }: { initial: Library }) {
     try {
       while (saved.current !== latest.current) {
         const current = latest.current;
-        await persist(saved.current, current);
+        await persist(saved.current, current, snapshots.current.get(current));
         saved.current = current;
       }
       report("저장됨");
@@ -217,6 +229,7 @@ function App({ initial }: { initial: Library }) {
           remove={discard}
           edit={() => edit(book)}
           status={status}
+          cloud={cloud.status}
         />
       ) : (
         <>
@@ -260,6 +273,9 @@ function App({ initial }: { initial: Library }) {
                 >
                   {dark ? <Sun /> : <Moon />}
                 </Btn>
+                <button className="syncState" onClick={() => configure(true)}>
+                  {cloud.status}
+                </button>
                 <Btn label="설정" onClick={() => configure(true)}>
                   <Settings />
                 </Btn>
@@ -267,7 +283,14 @@ function App({ initial }: { initial: Library }) {
             </div>
           </div>
           {view === "나의 서재" ? (
-            <Shelf books={books} add={add} open={resume} edit={edit} />
+            <Shelf
+              data={data}
+              enter={enter}
+              books={books}
+              add={add}
+              open={resume}
+              edit={edit}
+            />
           ) : (
             <Archive
               key={view}
@@ -323,15 +346,16 @@ function App({ initial }: { initial: Library }) {
       )}
       {settings && (
         <Modal title="서재 설정" close={() => configure(false)}>
+          <CloudSettings cloud={cloud} />
           <small>
-            {offline
+            {window.Tablet || offline
               ? "오프라인 사용 준비 완료"
               : "오프라인 설치가 확인되지 않았습니다."}
           </small>
           <h3>백업 및 복원</h3>
           <p>
-            이 기기의 현재 브라우저에만 저장됩니다. 사이트 데이터를 지우기 전에
-            백업하세요. 다른 기기에서도 백업 파일을 열 수 있습니다.
+            기기 동기화를 연결하기 전에는 로컬에만 저장됩니다. 사이트 데이터를
+            지우기 전에 백업하세요. 다른 기기에서도 백업 파일을 열 수 있습니다.
           </p>
           <p>
             백업에는 사진과 필기 전체가 포함됩니다. 암호화되지 않은 파일이므로
@@ -369,6 +393,10 @@ function App({ initial }: { initial: Library }) {
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
+                if (!sync && localStorage.readbookConnection)
+                  return alert(
+                    "전체 복원은 연결 해제 후 가능합니다. 다시 연결하면 복원으로 사라진 기록의 삭제도 전파됩니다.",
+                  );
                 try {
                   const restored = schema.parse(JSON.parse(await file.text()));
                   if (

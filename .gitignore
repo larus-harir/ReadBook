@@ -20,3 +20,13 @@ readbook-export-*
 *.local
 credentials*
 secrets*
+.gradle/
+.kotlin/
+android/build/
+android/local.properties
+android/src/main/assets/
+*.keystore
+*.apk
+.dev.vars*
+.wrangler/
+wrangler.remote.json

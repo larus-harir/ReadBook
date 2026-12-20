@@ -57,6 +57,7 @@ type Props = {
   remove: () => void;
   edit: () => void;
   status: string;
+  cloud: string;
 };
 export function Studio({
   page: p,
@@ -69,9 +70,12 @@ export function Studio({
   remove,
   edit,
   status,
+  cloud,
 }: Props) {
   const [tool, setTool] = useState<Tool>("펜");
-  const [penOnly, setPen] = useState(localStorage.pen === "true");
+  const [penOnly, setPen] = useState(
+    localStorage.pen == null ? !!window.Tablet : localStorage.pen === "true",
+  );
   const [pen, setColor] = useState(colors[0]),
     [highlight, setHighlight] = useState(colors[4]);
   const [size, setSize] = useState(3),
@@ -80,9 +84,9 @@ export function Studio({
     color = marker ? highlight : pen,
     width = marker ? thick : size;
   const [panel, show] = useState<Panel | undefined>(
-    p.transcript && !p.memo
+    !window.Tablet && p.transcript
       ? "옮긴 글"
-      : window.innerWidth >= 1100 || p.memo
+      : !window.Tablet && (window.innerWidth >= 1100 || p.memo)
         ? "메모"
         : undefined,
   );
@@ -189,6 +193,9 @@ export function Studio({
           {p.position ? p.position + "쪽" : "쪽수"}
         </Btn>
         <small className="saved">{status}</small>
+        {localStorage.readbookConnection && (
+          <small className="syncState">{cloud}</small>
+        )}
         <Btn label="페이지 목록" onClick={() => toggle("페이지")}>
           <BookOpen />
           {index + 1} / {pages.length}
@@ -333,6 +340,15 @@ export function Studio({
                 <X />
               </Btn>
             </nav>
+            {!window.Tablet && (
+              <button
+                className="organize"
+                aria-pressed={!!p.organized}
+                onClick={() => update({ organized: !p.organized })}
+              >
+                {p.organized ? "✓ 정리 완료" : "정리 완료로 표시"}
+              </button>
+            )}
             {panel === "메모" && (
               <>
                 <input
@@ -356,8 +372,9 @@ export function Studio({
             {panel === "옮긴 글" && (
               <>
                 <p>
-                  기기에서 한국어를 인식합니다. 정자체 위주로 읽으며 흘림체는
-                  정확도가 낮습니다.
+                  {window.Tablet
+                    ? "한국어 필기 획을 기기에서 인식합니다. 첫 인식 때 모델을 다운로드합니다."
+                    : "기기에서 한국어를 인식합니다. 흘림체는 정확도가 낮습니다."}
                 </p>
                 <button
                   className="primary"
@@ -510,6 +527,16 @@ export function Studio({
             {p.round}회차 · {new Date(p.created).toLocaleString("ko-KR")} 작성
           </p>
           {info("title", "기록 제목")}
+          <label>
+            독서 날짜
+            <input
+              type="date"
+              value={
+                p.readDate ?? new Date(p.created).toLocaleDateString("sv-SE")
+              }
+              onChange={(e) => update({ readDate: e.target.value })}
+            />
+          </label>
           <div className="fields">
             <label>
               책 쪽수
@@ -558,21 +585,23 @@ export function Studio({
       {modal === "내보내기" && (
         <Modal title={modal} close={close}>
           <p>
-            현재 페이지의 메모와 옮긴 글을 저장합니다. 필기와 사진은 인쇄에서
-            PDF로 저장하세요.
+            현재 페이지의 메모와 옮긴 글을 저장합니다.{" "}
+            {!window.Tablet && "필기와 사진은 인쇄에서 PDF로 저장하세요."}
           </p>
           <footer>
             <button onClick={() => exportPage(b, p, true)}>Markdown</button>
             <button onClick={() => exportPage(b, p, false)}>텍스트</button>
-            <button
-              className="primary"
-              onClick={() => {
-                close();
-                setTimeout(() => window.print(), 100);
-              }}
-            >
-              인쇄 / PDF
-            </button>
+            {!window.Tablet && (
+              <button
+                className="primary"
+                onClick={() => {
+                  close();
+                  setTimeout(() => window.print(), 100);
+                }}
+              >
+                인쇄 / PDF
+              </button>
+            )}
           </footer>
         </Modal>
       )}

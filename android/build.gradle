@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+    id 'org.jetbrains.kotlin.android' version '2.0.21'
+}
+android {
+    namespace 'io.readbook'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'io.readbook.reader'
+        minSdk 26
+        targetSdk 35
+        versionCode = (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
+        versionName '0.2'
+        resValue 'string', 'app_name', new groovy.json.JsonSlurper().parseText(rootProject.file('../brand.json').text)['name'].toString()
+    }
+    signingConfigs {
+        if (System.getenv("TEST_KEYSTORE")) {
+            tablet {
+                storeFile file(System.getenv("TEST_KEYSTORE"))
+                storePassword System.getenv("TEST_KEY_PASSWORD")
+                keyPassword System.getenv("TEST_KEY_PASSWORD")
+                keyAlias "tablet"
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix = System.getenv("TEST_KEYSTORE") ? '.test' : '.development'
+            if (System.getenv("TEST_KEYSTORE")) {
+                signingConfig signingConfigs.tablet
+                debuggable false
+            }
+        }
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.google.mlkit:digital-ink-recognition:18.1.0'
+}
+tasks.register('webAssets', Sync) {
+    from '../dist'
+    into 'src/main/assets'
+    doFirst { if (!file('../dist/index.html').exists()) throw new GradleException('Run npm run build first') }
+}
+preBuild.dependsOn webAssets
