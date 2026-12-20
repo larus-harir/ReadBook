@@ -61,7 +61,7 @@ def resume_button(img):
         if not groups or groups[-1][-1] < y - 2:
             groups.append([])
         groups[-1].append(y)
-    buttons = [g for g in groups if len(g) > 20]
+    buttons = [g for g in groups if len(g) > 42]
     if len(buttons) != 2:
         return None
     last = buttons[-1]
