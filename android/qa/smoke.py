@@ -24,7 +24,10 @@ def adb(*args, timeout=30):
 
 
 def screen():
-    raw = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=25)
+    adb("shell", "screencap", "-p", "/data/local/tmp/shot.png")
+    adb("pull", "/data/local/tmp/shot.png", "/tmp/readbook-screen.png")
+    with open("/tmp/readbook-screen.png","rb") as source:
+        raw=source.read()
     return Image.open(io.BytesIO(raw)).convert("RGB")
 
 
@@ -38,7 +41,7 @@ def mask(img, color):
 
 def wait_screen(label, check):
     start = time.monotonic()
-    while time.monotonic() - start < 35:
+    while time.monotonic() - start < 45:
         img = screen()
         value = check(img)
         if value:
@@ -61,7 +64,7 @@ def resume_button(img):
         if not groups or groups[-1][-1] < y - 2:
             groups.append([])
         groups[-1].append(y)
-    buttons = [g for g in groups if len(g) > 42]
+    buttons = [g for g in groups if len(g) > h * 0.025]
     if len(buttons) != 2:
         return None
     last = buttons[-1]
@@ -85,6 +88,7 @@ def paper(img):
 
 def launch():
     stage(adb("shell", "am", "start", "-n", ACTIVITY))
+    time.sleep(4)
     x,y = wait_screen("Shelf rendered", resume_button)
     adb("shell","input","tap",str(x),str(y))
     return wait_screen("Paper and pen palette rendered",paper)
@@ -106,8 +110,9 @@ def failed(kind, exc, tb):
 
 sys.excepthook = failed
 assert adb("get-serialno").strip().startswith("emulator-")
-adb("shell","wm","size","1200x1920")
-adb("shell","wm","density","240")
+adb("shell","wm","size","800x1280")
+adb("shell","wm","density","160")
+stage(("Capture ready",screen().size))
 stage(adb("install","-r","test.apk",timeout=90))
 left,top,right,bottom=launch()
 x1,x2=left+(right-left)//4,right-(right-left)//4
