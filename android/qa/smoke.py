@@ -89,7 +89,7 @@ def paper(img):
 def launch():
     stage(adb("shell", "am", "start", "-n", ACTIVITY))
     time.sleep(5)
-    stage("PID " + adb("shell","pidof",PACKAGE))
+    stage("PID " + adb("shell","pidof",PACKAGE,timeout=15))
     stage([l for l in adb("shell","dumpsys","activity","activities").splitlines() if "mResumedActivity" in l or "topResumedActivity" in l][:2])
     x,y = wait_screen("Shelf rendered", resume_button)
     adb("shell","input","tap",str(x),str(y))
@@ -105,7 +105,10 @@ def has_stroke(img):
 
 def failed(kind, exc, tb):
     print("::error::" + repr(exc).replace("\n", " ")[:320], flush=True)
-    logs = adb("logcat", "-d", "-t", "3000")
+    with open("/tmp/emulator.log",errors="replace") as log:
+        logs = log.read()[-900000:]
+    stage(logs[-440:])
+    stage(subprocess.run(["adb","devices"],capture_output=True,text=True,timeout=8).stdout)
     for event in ("Displayed io.readbook", "ANR in ", "FATAL EXCEPTION", "chromium: [", "WebViewFactory: Loading", "E EGL", "crash_dump", "OutOfMemoryError"):
         stage([line[:220] for line in logs.splitlines() if event in line][-1:])
     for line in [l for l in logs.splitlines() if "Exception" in l or "Error" in l][:5]:
@@ -114,6 +117,7 @@ def failed(kind, exc, tb):
 
 sys.excepthook = failed
 assert adb("get-serialno").strip().startswith("emulator-")
+stream = subprocess.Popen(["adb", "logcat", "-T", "1"],stdout=open("/tmp/emulator.log","wb"),stdin=subprocess.DEVNULL)
 stage(adb("shell","wm","size"))
 stage(adb("shell","wm","density"))
 stage(("Capture ready",screen().size))
@@ -129,3 +133,5 @@ adb("shell","am","force-stop",PACKAGE)
 stage(adb("install","-r","test.apk",timeout=90))
 launch()
 wait_screen("Ink survived app restart and APK reinstall",has_stroke)
+
+stream.terminate()

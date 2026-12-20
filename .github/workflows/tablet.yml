@@ -25,10 +25,10 @@ jobs:
         run: sudo chown "$(id -u)" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 34
+          api-level: 33
           arch: x86_64
-          target: default
-          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none -skin 800x1280 -dpi-device 160
+          target: google_apis
+          emulator-options: -no-window -no-snapshot -gpu off -feature -Vulkan -noaudio -no-boot-anim -camera-back none -skin 800x1280 -dpi-device 160
           ram-size: 3072M
           cores: 2
           script: python3 android/qa/smoke.py
