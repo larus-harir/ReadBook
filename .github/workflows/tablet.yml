@@ -1,0 +1,31 @@
+name: Tablet release smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [tablet-smoke]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check public site and signed test APK
+        run: |
+          root=https://larus-harir.github.io/ReadBook/
+          curl -fsSL --retry 3 "$root" -o /tmp/served.html
+          grep '<title>Readbook</title>' /tmp/served.html
+          curl -fsSL --retry 3 "${root}downloads/v0.2.0-test.3/Readbook-tablet-test.apk" -o test.apk
+          echo "5ab41e1db0445de198991680f6bc487f5c31253601d05d57eda26eb83cc40e5e  test.apk" | sha256sum -c -
+      - name: Allow the hosted runner to use its emulator
+        run: sudo chown "$(id -u)" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: python3 android/qa/smoke.py
