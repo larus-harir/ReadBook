@@ -1,0 +1,590 @@
+import { useRef, useState } from "react";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eraser,
+  FilePlus2,
+  Hand,
+  Highlighter,
+  ImagePlus,
+  Maximize,
+  Minimize,
+  Minus,
+  NotebookPen,
+  Pen,
+  PenTool,
+  Plus,
+  Redo2,
+  ScanText,
+  SquareDashed,
+  Undo2,
+  X,
+  Settings2,
+  Copy,
+  Trash2,
+} from "lucide-react";
+import { type Book, type Library, type Page, photo, exportPage } from "./data";
+import { Btn, Modal, PageList } from "./ui";
+import {
+  type Box,
+  type Tool,
+  type Drawing,
+  Paper,
+  recognize,
+  withoutSelection,
+} from "./Ink";
+const tools = [
+  ["펜", Pen],
+  ["형광펜", Highlighter],
+  ["지우개", Eraser],
+  ["영역 선택", SquareDashed],
+  ["손", Hand],
+] as const;
+const colors = ["#242d38", "#20599b", "#b83239", "#16785e", "#ffcd36"];
+const panels = ["메모", "옮긴 글", "참고", "페이지"] as const;
+type Panel = (typeof panels)[number];
+type Props = {
+  page: Page;
+  book: Book;
+  data: Library;
+  back: () => void;
+  update: (patch: Partial<Page>) => void;
+  open: (p: Page) => void;
+  add: (again: boolean) => void;
+  remove: () => void;
+  edit: () => void;
+  status: string;
+};
+export function Studio({
+  page: p,
+  book: b,
+  data,
+  back,
+  update,
+  open,
+  add,
+  remove,
+  edit,
+  status,
+}: Props) {
+  const [tool, setTool] = useState<Tool>("펜");
+  const [penOnly, setPen] = useState(localStorage.pen === "true");
+  const [pen, setColor] = useState(colors[0]),
+    [highlight, setHighlight] = useState(colors[4]);
+  const [size, setSize] = useState(3),
+    [thick, setThick] = useState(22);
+  const marker = tool === "형광펜",
+    color = marker ? highlight : pen,
+    width = marker ? thick : size;
+  const [panel, show] = useState<Panel | undefined>(
+    p.transcript && !p.memo
+      ? "옮긴 글"
+      : window.innerWidth >= 1100 || p.memo
+        ? "메모"
+        : undefined,
+  );
+  const [focus, setFocus] = useState(false);
+  const [box, setBox] = useState<Box>();
+  const [zoom, setZoom] = useState(100);
+  const [modal, setModal] = useState("");
+  const [processing, process] = useState(false);
+
+  const [message, say] = useState("");
+  const [reference, refer] = useState<Page>();
+  const [query, search] = useState("");
+  const image = useRef<HTMLInputElement>(null);
+  const past = useRef<Drawing[]>([]),
+    future = useRef<Drawing[]>([]);
+  const snapshot = () => ({ ink: p.ink, photos: p.photos });
+  function commit(d: Drawing) {
+    past.current = [...past.current.slice(-59), snapshot()];
+    future.current = [];
+    update(d);
+  }
+  function undo(redo = false) {
+    const a = redo ? future : past,
+      other = redo ? past : future;
+    if (!a.current.length) return;
+    other.current.push(snapshot());
+    update(a.current.pop()!);
+    setBox(undefined);
+  }
+  const pages = data.pages
+    .filter((v) => v.book === b.id)
+    .sort((a, b) => a.created - b.created);
+  const index = pages.indexOf(p);
+  const refs = data.pages
+    .filter(
+      (v) =>
+        v.id !== p.id &&
+        [
+          v.title,
+          v.tags,
+          v.memo,
+          v.transcript,
+          data.books.find((b) => b.id === v.book)?.title,
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    )
+    .sort((a, b) => b.updated - a.updated);
+  const latest = useRef(p);
+  latest.current = p;
+  const pending = useRef(false);
+  async function scan() {
+    show("옮긴 글");
+    process(true);
+    say("");
+    try {
+      const result = await recognize(p, box);
+      if (result) {
+        update({
+          transcript: [latest.current.transcript, result]
+            .filter(Boolean)
+            .join("\n"),
+        });
+        say("인식 결과를 아래에 추가했습니다. 원본과 비교해 주세요.");
+      } else say("글자를 읽지 못했습니다. 원본을 보고 직접 입력해 주세요.");
+    } catch (e) {
+      say(
+        e instanceof Error && e.message.includes("필기")
+          ? e.message
+          : "인식기를 시작하지 못했습니다. 오프라인 설치 상태를 확인하세요.",
+      );
+    } finally {
+      process(false);
+    }
+  }
+  const close = () => setModal("");
+  function toggle(k: Panel) {
+    setFocus(false);
+    show(panel === k && !focus ? undefined : k);
+  }
+  function info(key: "title" | "chapter" | "tags", label: string) {
+    return (
+      <label>
+        {label}
+        <input
+          value={p[key]}
+          onChange={(e) => update({ [key]: e.target.value })}
+        />
+      </label>
+    );
+  }
+  return (
+    <div className={"studio" + (focus ? " focus" : "")}>
+      <header className="studioHead">
+        <Btn label="뒤로" onClick={back}>
+          <ArrowLeft />
+        </Btn>
+        <button className="bookTitle" onClick={edit}>
+          {b.title}
+        </button>
+        <Btn label="기록 정보" onClick={() => setModal("기록 정보")}>
+          <Settings2 />
+          {p.position ? p.position + "쪽" : "쪽수"}
+        </Btn>
+        <small className="saved">{status}</small>
+        <Btn label="페이지 목록" onClick={() => toggle("페이지")}>
+          <BookOpen />
+          {index + 1} / {pages.length}
+        </Btn>
+        <Btn label="페이지 추가" onClick={() => add(false)}>
+          <FilePlus2 />
+        </Btn>
+        <Btn label="내보내기" onClick={() => setModal("내보내기")}>
+          <Download />
+        </Btn>
+        <Btn label="메모 열기" onClick={() => toggle("메모")}>
+          <NotebookPen />
+        </Btn>
+      </header>
+      <div className="toolbar">
+        {tools.map(([t, Icon]) => (
+          <Btn
+            key={t}
+            label={t}
+            aria-pressed={tool === t}
+            onClick={() => {
+              setTool(t);
+              setBox(undefined);
+            }}
+          >
+            <Icon />
+          </Btn>
+        ))}
+        <i />
+        {colors.map((c) => (
+          <Btn
+            key={c}
+            label={"색상 " + c}
+            className="swatch"
+            aria-pressed={color === c}
+            onClick={() => {
+              (marker ? setHighlight : setColor)(c);
+              if (!marker) setTool("펜");
+              setBox(undefined);
+            }}
+          >
+            <span style={{ background: c }} />
+          </Btn>
+        ))}
+        <input
+          type="range"
+          aria-label="굵기"
+          min={marker ? 8 : 1}
+          max={marker ? 45 : 12}
+          value={width}
+          onChange={(e) => (marker ? setThick : setSize)(+e.target.value)}
+        />
+        <i />
+        <Btn
+          label="실행 취소"
+          disabled={!past.current.length}
+          onClick={() => undo()}
+        >
+          <Undo2 />
+        </Btn>
+        <Btn
+          label="다시 실행"
+          disabled={!future.current.length}
+          onClick={() => undo(true)}
+        >
+          <Redo2 />
+        </Btn>
+        <Btn label="사진 삽입" onClick={() => image.current?.click()}>
+          <ImagePlus />
+        </Btn>
+        <input
+          ref={image}
+          type="file"
+          hidden
+          accept="image/*"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file || pending.current) return;
+            pending.current = true;
+            try {
+              const { src, ratio } = await photo(file);
+              if (p !== latest.current)
+                return alert("노트가 바뀌었습니다. 사진을 다시 선택해 주세요.");
+              const w = Math.min(420, 650 / ratio),
+                h = w * ratio;
+              const item = { src, w, h, x: 60, y: 80 };
+              commit({ ink: p.ink, photos: [...p.photos, item] });
+              setTool("영역 선택");
+              setBox(item);
+            } catch {
+              alert("사진을 불러오지 못했습니다.");
+            } finally {
+              pending.current = false;
+            }
+          }}
+        />
+        <Btn
+          label="펜 전용"
+          aria-pressed={penOnly}
+          onClick={() => {
+            localStorage.pen = String(!penOnly);
+            setPen(!penOnly);
+          }}
+        >
+          <PenTool />펜 전용
+        </Btn>
+        <Btn
+          label="집중 모드"
+          aria-pressed={focus}
+          onClick={() => setFocus(!focus)}
+        >
+          {focus ? <Minimize /> : <Maximize />}
+        </Btn>
+      </div>
+      <div className="work">
+        <div className="desk">
+          <div
+            className="sheet"
+            style={{ width: zoom + "%", maxWidth: zoom * 9 }}
+          >
+            <Paper
+              active
+              page={p}
+              {...{ box, setBox, commit, tool, color, width, penOnly }}
+            />
+          </div>
+        </div>
+        {!focus && panel && (
+          <aside>
+            <nav>
+              {panels.map((k) => (
+                <button
+                  key={k}
+                  aria-pressed={panel === k}
+                  onClick={() => show(k)}
+                >
+                  {k}
+                </button>
+              ))}
+              <Btn label="패널 닫기" onClick={() => show(undefined)}>
+                <X />
+              </Btn>
+            </nav>
+            {panel === "메모" && (
+              <>
+                <input
+                  className="noteTitle"
+                  aria-label="기록 제목"
+                  placeholder="기록 제목"
+                  value={p.title}
+                  onChange={(e) => update({ title: e.target.value })}
+                />
+                <textarea
+                  aria-label="텍스트 메모"
+                  placeholder="읽으며 떠오른 생각을 적어 보세요."
+                  value={p.memo}
+                  onChange={(e) => update({ memo: e.target.value })}
+                />
+                <button className="muted" onClick={() => setModal("기록 정보")}>
+                  {p.kind} · {p.tags || "태그 추가"}
+                </button>
+              </>
+            )}
+            {panel === "옮긴 글" && (
+              <>
+                <p>
+                  기기에서 한국어를 인식합니다. 정자체 위주로 읽으며 흘림체는
+                  정확도가 낮습니다.
+                </p>
+                <button
+                  className="primary"
+                  disabled={processing}
+                  onClick={scan}
+                >
+                  <ScanText />
+                  {processing
+                    ? "인식 중…"
+                    : box
+                      ? "선택 영역 인식"
+                      : "전체 필기 인식"}
+                </button>
+                <small role="status">{message}</small>
+                <textarea
+                  aria-label="옮긴 글"
+                  value={p.transcript}
+                  placeholder="원본을 보며 직접 옮기거나 인식 결과를 수정하세요."
+                  onChange={(e) => update({ transcript: e.target.value })}
+                />
+                <button
+                  disabled={!p.transcript}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(p.transcript);
+                      say("복사했습니다.");
+                    } catch {
+                      say("텍스트를 직접 선택해 복사해 주세요.");
+                    }
+                  }}
+                >
+                  <Copy />
+                  복사
+                </button>
+              </>
+            )}
+            {panel === "페이지" && (
+              <>
+                <button onClick={() => add(false)}>
+                  <Plus />새 페이지
+                </button>
+                <PageList
+                  pages={[...pages].reverse()}
+                  data={data}
+                  open={open}
+                />
+                <button onClick={() => add(true)}>새 회차 시작</button>
+              </>
+            )}
+            {panel === "참고" && (
+              <>
+                <input
+                  type="search"
+                  placeholder="다른 책과 기록 검색"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                {reference ? (
+                  <div className="reference">
+                    <button onClick={() => refer(undefined)}>
+                      <ChevronLeft />
+                      다른 기록 보기
+                    </button>
+                    <h3>{reference.title || reference.kind}</h3>
+                    <Paper page={reference} />
+                    <p>{reference.transcript}</p>
+                    <p>{reference.memo}</p>
+                  </div>
+                ) : (
+                  <PageList pages={refs} data={data} open={refer} />
+                )}
+                <textarea
+                  aria-label="참고하며 글쓰기"
+                  value={p.memo}
+                  placeholder="이 페이지의 메모에 이어 쓰기"
+                  onChange={(e) => update({ memo: e.target.value })}
+                />
+              </>
+            )}
+          </aside>
+        )}
+      </div>
+      <footer className="studioFoot">
+        <Btn
+          label="이전 페이지"
+          disabled={!index}
+          onClick={() => open(pages[index - 1])}
+        >
+          <ChevronLeft />
+        </Btn>
+        <Btn
+          label="다음 페이지"
+          disabled={index === pages.length - 1}
+          onClick={() => open(pages[index + 1])}
+        >
+          <ChevronRight />
+        </Btn>
+        <select
+          aria-label="노트 배경"
+          value={p.paper}
+          onChange={(e) => update({ paper: e.target.value as Page["paper"] })}
+        >
+          {["줄", "모눈", "무지"].map((s) => (
+            <option key={s} value={s}>
+              {s} 노트
+            </option>
+          ))}
+        </select>
+        {box && (
+          <Btn
+            label="선택 삭제"
+            onClick={() => {
+              commit(withoutSelection(p, box));
+              setBox(undefined);
+            }}
+          >
+            <Trash2 />
+            선택 삭제
+          </Btn>
+        )}
+        <Btn
+          label="축소"
+          disabled={zoom <= 60}
+          onClick={() => setZoom(zoom - 20)}
+        >
+          <Minus />
+        </Btn>
+        <button onClick={() => setZoom(100)}>{zoom}%</button>
+        <Btn
+          label="확대"
+          disabled={zoom >= 300}
+          onClick={() => setZoom(zoom + 20)}
+        >
+          <Plus />
+        </Btn>
+        <Btn
+          label="텍스트 변환"
+          onClick={() => {
+            setFocus(false);
+            show("옮긴 글");
+          }}
+        >
+          <ScanText />
+          텍스트 변환
+        </Btn>
+      </footer>
+      {modal === "기록 정보" && (
+        <Modal title={modal} close={close}>
+          <p>
+            {p.round}회차 · {new Date(p.created).toLocaleString("ko-KR")} 작성
+          </p>
+          {info("title", "기록 제목")}
+          <div className="fields">
+            <label>
+              책 쪽수
+              <input
+                type="number"
+                min={0}
+                value={p.position || ""}
+                onChange={(e) =>
+                  update({ position: Math.max(0, Math.floor(+e.target.value)) })
+                }
+              />
+            </label>
+            {info("chapter", "장 제목")}
+          </div>
+          <label>
+            기록 유형
+            <select
+              value={p.kind}
+              onChange={(e) => update({ kind: e.target.value })}
+            >
+              {[
+                "자유 메모",
+                "인상 깊은 문장",
+                "저자의 주장",
+                "나의 해석",
+                "의문점",
+                "반론",
+                "글쓰기",
+              ].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          {info("tags", "태그")}
+          <footer>
+            <Btn className="danger" label="페이지 삭제" onClick={remove}>
+              <Trash2 />
+              페이지 삭제
+            </Btn>
+            <button className="primary" onClick={close}>
+              완료
+            </button>
+          </footer>
+        </Modal>
+      )}
+      {modal === "내보내기" && (
+        <Modal title={modal} close={close}>
+          <p>
+            현재 페이지의 메모와 옮긴 글을 저장합니다. 필기와 사진은 인쇄에서
+            PDF로 저장하세요.
+          </p>
+          <footer>
+            <button onClick={() => exportPage(b, p, true)}>Markdown</button>
+            <button onClick={() => exportPage(b, p, false)}>텍스트</button>
+            <button
+              className="primary"
+              onClick={() => {
+                close();
+                setTimeout(() => window.print(), 100);
+              }}
+            >
+              인쇄 / PDF
+            </button>
+          </footer>
+        </Modal>
+      )}
+      <div className="print">
+        <h1>
+          {b.title} · {p.title}
+        </h1>
+        {p.chapter} {p.position || ""}
+        <Paper page={p} />
+        <p>{p.transcript}</p>
+        <p>{p.memo}</p>
+      </div>
+    </div>
+  );
+}
