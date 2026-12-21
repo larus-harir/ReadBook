@@ -49,6 +49,10 @@ def wait_screen(label, check):
             return value
         time.sleep(1)
     stage((label, img.size, sorted(img.getcolors(1 << 24), reverse=True)[:8]))
+    if "y" in globals():
+        ink=mask(img,"#242d38")
+        stage(("ink",ink.getbbox(),"expected y",y,"rows",
+               [i for i,v in enumerate(ink.resize((1,img.height),Image.Resampling.BOX).getdata()) if v>12][:45]))
     raise AssertionError(label)
 
 
@@ -121,7 +125,7 @@ stream = subprocess.Popen(["adb", "logcat", "-T", "1"],stdout=open("/tmp/emulato
 stage(adb("shell","wm","size"))
 stage(adb("shell","wm","density"))
 stage(("Capture ready",screen().size))
-stage(adb("install","-r","test.apk",timeout=90))
+stage(adb("install","-r","old.apk",timeout=90))
 left,top,right,bottom=launch()
 x1,x2=left+(right-left)//4,right-(right-left)//4
 y=(top+bottom)//2
@@ -129,9 +133,49 @@ assert not has_stroke(screen())
 adb("shell","input","stylus","swipe",str(x1),str(y),str(x2),str(y),"950")
 time.sleep(2)
 wait_screen("Stylus stroke rendered",has_stroke)
+old_top,old_left,old_right=top,left,right
 adb("shell","am","force-stop",PACKAGE)
 stage(adb("install","-r","test.apk",timeout=90))
-launch()
-wait_screen("Ink survived app restart and APK reinstall",has_stroke)
+assert "versionName=0.3" in adb("shell","dumpsys","package",PACKAGE)
+left,top,right,bottom=launch()
+x1,x2=left+(right-left)//4,right-(right-left)//4
+# A fixed 900 x 1200 logical sheet is fitted to each toolbar and viewport.
+logical_y=(y-old_top)/(old_right-old_left)
+y=round(top+(right-left)*logical_y)
+wait_screen("Ink survived 0.2 to 0.3 upgrade",has_stroke)
+stage(adb("install","-r","/tmp/probe.apk",timeout=90))
 
+
+def probe(mode):
+    result = adb("shell","am","instrument","-w","-e","x",str((x1+x2)//2),
+                 "-e","y",str(y),"-e","mode",mode,"io.readbook.probe/.InputProbe")
+    stage(result)
+    assert "probe=complete" in result
+
+
+def line_width(img, row):
+    middle=(x1+x2)//2
+    cropped=img.crop((0,row-15,img.width,row+16))
+    box=mask(cropped,"#242d38").getbbox()
+    if not box or not box[0]<middle<box[2]:
+        return 0
+    return box[2]-box[0]
+
+
+def switched(img):
+    widths = [line_width(img,y+offset) for offset in (-110,0,110)]
+    if widths[0]>=190 and not widths[1] and widths[2]>=190:
+        return widths
+
+
+probe("button")
+wait_screen("MotionEvent button erased only the middle line and resumed ink",switched)
+adb("shell","am","force-stop",PACKAGE)
+launch()
+wait_screen("Button edits persisted after restart",switched)
+probe("pinch")
+wait_screen("Two fingers enlarged the ink in pen-only mode",
+            lambda img: line_width(img,y+220) > 330)
+adb("shell","input","stylus","swipe",str(x1),str(y),str(x2),str(y),"500")
+wait_screen("Fresh pen stroke at zoomed coordinates",has_stroke)
 stream.terminate()
