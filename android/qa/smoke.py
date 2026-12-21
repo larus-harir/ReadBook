@@ -16,7 +16,10 @@ ACTIVITY = PACKAGE + "/io.readbook.MainActivity"
 
 
 def stage(message):
-    print("::notice::" + str(message).replace("\n", " ")[:700], flush=True)
+    text = str(message).replace("\n"," ")[:700]
+    # Keep the small GitHub annotation budget for assertions and failures.
+    notice = any(word in text for word in ("survived","MotionEvent","persisted","enlarged","zoomed","reboot","expected y"))
+    print(("::notice::" if notice else "") + text,flush=True)
 
 
 def adb(*args, timeout=30):
@@ -125,6 +128,8 @@ stream = subprocess.Popen(["adb", "logcat", "-T", "1"],stdout=open("/tmp/emulato
 stage(adb("shell","wm","size"))
 stage(adb("shell","wm","density"))
 stage(("Capture ready",screen().size))
+adb("shell","svc","wifi","disable")
+adb("shell","svc","data","disable")
 stage(adb("install","-r","old.apk",timeout=90))
 left,top,right,bottom=launch()
 x1,x2=left+(right-left)//4,right-(right-left)//4
@@ -178,4 +183,25 @@ wait_screen("Two fingers enlarged the ink in pen-only mode",
             lambda img: line_width(img,y+220) > 330)
 adb("shell","input","stylus","swipe",str(x1),str(y),str(x2),str(y),"500")
 wait_screen("Fresh pen stroke at zoomed coordinates",has_stroke)
+# Only this fresh, disposable CI emulator is rebooted. Verify that the
+# same two strokes return at the original scale with the new center mark.
+if "--reboot-ci-emulator" in sys.argv:
+    import os
+    assert os.environ.get("GITHUB_ACTIONS") == "true"
+    assert adb("shell","getprop","ro.kernel.qemu").strip()=="1"
+    previous_boot=adb("shell","cat","/proc/sys/kernel/random/boot_id")
+    adb("reboot")
+    adb("wait-for-device", timeout=150)
+    start=time.monotonic()
+    while time.monotonic()-start<180:
+        if (adb("shell","getprop","sys.boot_completed").strip()=="1" and
+                adb("shell","cat","/proc/sys/kernel/random/boot_id")!=previous_boot):
+            break
+        time.sleep(2)
+    else:
+        raise AssertionError("CI emulator did not finish rebooting")
+    adb("shell","wm","dismiss-keyguard")
+    launch()
+    wait_screen("Ink persisted after emulator reboot",lambda img:
+                all(line_width(img,y+d)>150 for d in (-110,0,110)))
 stream.terminate()

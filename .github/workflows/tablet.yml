@@ -20,8 +20,8 @@ jobs:
           grep '<title>Readbook</title>' /tmp/served.html
           curl -fsSL --retry 3 "${root}downloads/v0.2.0-test.3/Readbook-tablet-test.apk" -o old.apk
           echo "5ab41e1db0445de198991680f6bc487f5c31253601d05d57eda26eb83cc40e5e  old.apk" | sha256sum -c -
-          curl -fsSL --retry 6 --retry-all-errors "${root}downloads/v0.3.0-test.4/Readbook-tablet-test.apk" -o test.apk
-          echo "b66acb762c5866f0ae5c46dd228cdcdd8db81202a765dd35e5bf8fee6e981e5a  test.apk" | sha256sum -c -
+          curl -fsSL --retry 6 --retry-all-errors "${root}downloads/v0.3.0-test.5/Readbook-tablet-test.apk" -o test.apk
+          echo "02031bf436a7914a4b9043b7983bbf48cf30ca200d4e211f93c6a54699274611  test.apk" | sha256sum -c -
       - name: Build standalone input probe
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
@@ -37,4 +37,4 @@ jobs:
           emulator-options: -no-window -no-snapshot -gpu off -feature -Vulkan -noaudio -no-boot-anim -camera-back none -skin 800x1280 -dpi-device 160
           ram-size: 3072M
           cores: 2
-          script: python3 android/qa/smoke.py
+          script: python3 android/qa/smoke.py --reboot-ci-emulator
