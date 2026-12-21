@@ -78,8 +78,26 @@ export function useStylus(
     const observer = new ResizeObserver(sync);
     observer.observe(el);
     observer.observe(scroll);
-    const dialogs = new MutationObserver(sync);
-    dialogs.observe(document.getElementById("root")!, { childList: true });
+    // Dialogs can be mounted either inside Studio or alongside it.
+    // Observe only open state and removed dialogs, not toolbar mutations.
+    const dialogs = new MutationObserver((events) => {
+      if (
+        events.some(
+          (e) =>
+            e.target instanceof HTMLDialogElement ||
+            Array.from(e.removedNodes).some(
+              (node) => node instanceof HTMLDialogElement,
+            ),
+        )
+      )
+        sync();
+    });
+    dialogs.observe(document.getElementById("root")!, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open"],
+    });
     scroll.addEventListener("scroll", schedule);
     scroll.addEventListener("geometry", sync);
     window.addEventListener("resize", schedule);

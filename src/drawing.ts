@@ -182,6 +182,15 @@ function between(a: Point, b: Point, t: number): Point {
   };
 }
 const extents = new WeakMap<Stroke, Box>();
+export function extent(s: Stroke): Box {
+  let box = extents.get(s);
+  if (!box) {
+    const { x, y, w, h } = bounds({ ink: [s], photos: [] });
+    box = { x, y, w, h };
+    extents.set(s, box);
+  }
+  return box;
+}
 function split(
   s: Stroke,
   u: Point,
@@ -189,12 +198,7 @@ function split(
   rubber: Rubber,
 ): Stroke[] | undefined {
   const radius = rubber.diameter / 2;
-  let box = extents.get(s);
-  if (!box) {
-    const { x, y, w, h } = bounds({ ink: [s], photos: [] });
-    box = { x, y, w, h };
-    extents.set(s, box);
-  }
+  const box = extent(s);
   if (
     Math.max(u.x, v.x) + radius < box.x ||
     Math.min(u.x, v.x) - radius > box.x + box.w ||

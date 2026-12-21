@@ -7,6 +7,7 @@ import {
   W,
   H,
   bounds,
+  extent,
   inside,
   groupAt,
   occupied,
@@ -41,11 +42,50 @@ function paint(ctx: CanvasRenderingContext2D, s: Stroke) {
     ctx.globalAlpha = 1;
   } else s.points.forEach((p, i) => segment(ctx, s, s.points[i - 1] || p, p));
 }
+// Retain the actual visible vector list, including in-progress erase and
+// move previews. Redraw only the changed rectangle and overlapping strokes.
+const painted = new WeakMap<HTMLCanvasElement, Stroke[]>();
 function render(canvas: HTMLCanvasElement, ink: Stroke[]) {
   const ctx = canvas.getContext("2d")!;
   ctx.setTransform(2, 0, 0, 2, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  for (const stroke of ink) paint(ctx, stroke);
+  const old = painted.get(canvas);
+  painted.set(canvas, ink);
+  if (!old || !ink.length) {
+    ctx.clearRect(0, 0, W, H);
+    for (const s of ink) paint(ctx, s);
+    return;
+  }
+  if (old === ink) return;
+  if (ink.length === old.length + 1 && old.every((s, i) => s === ink[i])) {
+    paint(ctx, ink.at(-1)!);
+    return;
+  }
+  const before = new Set(old),
+    after = new Set(ink);
+  let x = W,
+    y = H,
+    r = 0,
+    b = 0;
+  function include(s: Stroke) {
+    const rect = extent(s);
+    x = Math.min(x, Math.floor(rect.x) - 1);
+    y = Math.min(y, Math.floor(rect.y) - 1);
+    r = Math.max(r, Math.ceil(rect.x + rect.w) + 1);
+    b = Math.max(b, Math.ceil(rect.y + rect.h) + 1);
+  }
+  for (const s of old) if (!after.has(s)) include(s);
+  for (const s of ink) if (!before.has(s)) include(s);
+  if (r <= x || b <= y) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, r - x, b - y);
+  ctx.clip();
+  ctx.clearRect(x, y, r - x, b - y);
+  for (const s of ink) {
+    const q = extent(s);
+    if (q.x <= r && q.y <= b && q.x + q.w >= x && q.y + q.h >= y) paint(ctx, s);
+  }
+  ctx.restore();
 }
 function css(b: Box) {
   return {
@@ -155,19 +195,7 @@ export function Paper({
     if (action.current) cancel();
     return true;
   });
-  const previous = useRef<Stroke[]>([]);
-  useLayoutEffect(() => {
-    const old = previous.current;
-    if (
-      page.ink.length === old.length + 1 &&
-      old.every((s, i) => s === page.ink[i])
-    ) {
-      const ctx = base.current!.getContext("2d")!;
-      ctx.setTransform(2, 0, 0, 2, 0, 0);
-      paint(ctx, page.ink.at(-1)!);
-    } else render(base.current!, page.ink);
-    previous.current = page.ink;
-  }, [page.ink]);
+  useLayoutEffect(() => render(base.current!, page.ink), [page.ink]);
   function point(e: PointerEvent, r: DOMRect): Point {
     return {
       x: Math.max(0, Math.min(W, ((e.clientX - r.left) * W) / r.width)),

@@ -28,7 +28,10 @@ class PenSurface(context: Context) : WebView(context) {
     private var suppressUntilUp = false
     private var dirty = false
     private var previewPending = false
-    private val buttons = MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY
+    // A barrel click can also carry the legacy secondary bit. It is checked
+    // only for a stylus ID, never for a mouse or a finger.
+    private val buttons = MotionEvent.BUTTON_STYLUS_PRIMARY or
+        MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_SECONDARY
     private val cursor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = resources.displayMetrics.density * 1.5f

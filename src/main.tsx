@@ -369,7 +369,9 @@ function App({ initial }: { initial: Library }) {
             {sync
               ? "같은 기록은 수정 시간이 더 늦은 쪽을 사용합니다. 삭제는 동기화되지 않습니다."
               : "현재 서재 전체를 파일 내용으로 교체합니다."}{" "}
-            계속하면 기존 서재 백업도 다운로드합니다.
+            {window.Tablet
+              ? "기존 기록이 있으면 먼저 백업 파일을 저장해야 합니다."
+              : "계속하면 기존 서재 백업도 다운로드합니다."}
           </p>
           <label className="restore">
             <Upload />
@@ -399,7 +401,13 @@ function App({ initial }: { initial: Library }) {
                             "개로 교체합니다. 계속할까요?",
                     )
                   ) {
-                    backup(latest.current);
+                    const source = latest.current;
+                    if (source.books.length && !(await backup(source)))
+                      return alert(
+                        "백업을 저장하지 못해 가져오기를 취소했습니다. 현재 서재를 유지합니다.",
+                      );
+                    if (source !== latest.current)
+                      return alert("서재가 바뀌었습니다. 다시 시도해 주세요.");
                     clipboard.current = undefined;
                     change(sync ? merge(latest.current, restored) : restored);
                     configure(false);

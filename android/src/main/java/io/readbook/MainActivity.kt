@@ -24,6 +24,11 @@ class MainActivity: Activity() {
     private var callback: ValueCallback<Array<Uri>>? = null
     private var capture: Uri? = null
     private var export: String? = null
+    private var saveId = 0
+
+    private fun saved(id: Int, ok: Boolean) {
+        if (!isDestroyed) reader.evaluateJavascript("window.savedFile?.($id,$ok)", null)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,12 +70,24 @@ class MainActivity: Activity() {
                     "painted" -> reader.acknowledge(data.getInt("id"))
                     "recognize" -> recognize(data)
                     "save" -> {
+                        val id = data.getInt("id")
+                        if (export != null) {
+                            saved(id, false)
+                            return@runCatching
+                        }
+                        saveId = id
                         export = data.getString("text")
-                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/octet-stream"
-                            putExtra(Intent.EXTRA_TITLE,data.getString("name"))
-                        },2)
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/octet-stream"
+                                putExtra(Intent.EXTRA_TITLE,data.getString("name"))
+                            },2)
+                        } catch (error: Exception) {
+                            export = null
+                            saved(id, false)
+                            throw error
+                        }
                     }
                 }
             }.onFailure { Toast.makeText(this,"요청을 처리하지 못했습니다.",Toast.LENGTH_LONG).show() }
@@ -147,12 +164,17 @@ class MainActivity: Activity() {
         }else if(requestCode==2){
             val text = export
             export = null
+            val id = saveId
             val target = data?.data
             if(resultCode==RESULT_OK && text!=null && target!=null) Thread {
-                runCatching {
+                val ok = runCatching {
                     checkNotNull(contentResolver.openOutputStream(target)).bufferedWriter().use { it.write(text) }
-                }.onFailure { runOnUiThread { Toast.makeText(this,"저장 실패",Toast.LENGTH_LONG).show() } }
-            }.start()
+                }.isSuccess
+                runOnUiThread {
+                    saved(id,ok)
+                    Toast.makeText(this,if(ok) "파일 저장 완료" else "저장 실패",Toast.LENGTH_SHORT).show()
+                }
+            }.start() else saved(id,false)
         }
     }
     override fun onBackPressed(){

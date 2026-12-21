@@ -178,11 +178,32 @@ export async function persist(
   await done;
   revision++;
 }
-export function download(name: string, text: string) {
-  if (window.Tablet)
-    return window.Tablet.postMessage(
-      JSON.stringify({ type: "save", name, text }),
-    );
+declare global {
+  interface Window {
+    savedFile?: (id: number, ok: boolean) => void;
+  }
+}
+let fileSequence = 0;
+const fileResults = new Map<number, (ok: boolean) => void>();
+window.savedFile = (id, ok) => fileResults.get(id)?.(ok);
+export function download(name: string, text: string): Promise<boolean> {
+  if (window.Tablet) {
+    const id = ++fileSequence;
+    return new Promise((resolve) => {
+      const finish = (ok: boolean) => {
+        fileResults.delete(id);
+        resolve(ok);
+      };
+      fileResults.set(id, finish);
+      try {
+        window.Tablet!.postMessage(
+          JSON.stringify({ type: "save", id, name, text }),
+        );
+      } catch {
+        finish(false);
+      }
+    });
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
     new Blob([text], { type: "text/plain;charset=utf-8" }),
@@ -190,9 +211,10 @@ export function download(name: string, text: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return Promise.resolve(true);
 }
 export function backup(data: Library) {
-  download("library-" + today() + ".readbook", JSON.stringify(data));
+  return download("library-" + today() + ".readbook", JSON.stringify(data));
 }
 export function exportPage(b: Book, p: Page, md: boolean) {
   const body = [
