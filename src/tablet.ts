@@ -1,9 +1,18 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Stroke } from "./data";
+import type { Rubber } from "./drawing";
+
+export type PenPacket = Stroke & {
+  id: number;
+  page: string;
+  erase?: "preview" | "end" | "cancel";
+  partial?: boolean;
+  diameter?: number;
+};
 declare global {
   interface Window {
     Tablet?: { postMessage: (s: string) => void };
-    receiveInk?: (s: Stroke & { id: number; page: string }) => void;
+    receiveInk?: (s: PenPacket) => void;
     inkResult?: (id: number, text: string) => void;
   }
 }
@@ -16,23 +25,34 @@ export function useStylus(
   layer: React.RefObject<HTMLCanvasElement | null>,
   page: string,
   enabled: boolean,
-  options: object,
-  append: (stroke: Stroke) => void,
+  options: Rubber & {
+    size: number;
+    color: string;
+    marker: boolean;
+    eraser: boolean;
+    navigate: boolean;
+  },
+  append: (packet: PenPacket) => void,
 ) {
-  const handler = useRef(append);
+  const handler = useRef(append),
+    config = useRef(options);
+  const notify = useRef<() => void>(() => {});
   handler.current = append;
+  config.current = options;
   useLayoutEffect(() => {
     if (!tablet || !enabled || !layer.current) return;
     const el = layer.current;
     const scroll = el.closest(".desk")!;
+    let last = "",
+      frame = 0;
     function sync() {
       const r = el.getBoundingClientRect(),
         d = scroll.getBoundingClientRect();
-      send("bounds", {
-        sheet: document.querySelector("dialog[open]")
+      const sheet =
+        document.querySelector("dialog[open]") || !r.width
           ? null
           : {
-              ...options,
+              ...config.current,
               page,
               viewport: innerWidth,
               x: r.x,
@@ -42,33 +62,50 @@ export function useStylus(
               right: Math.min(r.right, d.right),
               top: Math.max(r.top, d.top),
               bottom: Math.min(r.bottom, d.bottom),
-            },
-      });
+            };
+      const raw = JSON.stringify({ type: "bounds", sheet });
+      if (raw !== last) window.Tablet!.postMessage(raw);
+      last = raw;
     }
+    function schedule() {
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          sync();
+        });
+    }
+    notify.current = sync;
     const observer = new ResizeObserver(sync);
     observer.observe(el);
     observer.observe(scroll);
     const dialogs = new MutationObserver(sync);
-    dialogs.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["open"],
-    });
-    scroll.addEventListener("scroll", sync);
-    window.receiveInk = ({ id, page: target, ...stroke }) => {
-      if (page === target) handler.current(stroke);
-      requestAnimationFrame(() => send("painted", { id }));
+    dialogs.observe(document.getElementById("root")!, { childList: true });
+    scroll.addEventListener("scroll", schedule);
+    scroll.addEventListener("geometry", sync);
+    window.addEventListener("resize", schedule);
+    window.receiveInk = (packet) => {
+      if (page === packet.page) handler.current(packet);
+      if (!packet.erase)
+        requestAnimationFrame(() => send("painted", { id: packet.id }));
     };
     sync();
     return () => {
       delete window.receiveInk;
+      notify.current = () => {};
+      cancelAnimationFrame(frame);
       observer.disconnect();
       dialogs.disconnect();
-      scroll.removeEventListener("scroll", sync);
+      scroll.removeEventListener("scroll", schedule);
+      scroll.removeEventListener("geometry", sync);
+      window.removeEventListener("resize", schedule);
       send("bounds", { sheet: null });
     };
-  }, [enabled, page, JSON.stringify(options)]);
+  }, [enabled, page]);
+  const { size, color, marker, eraser, navigate, diameter, partial } = options;
+  useLayoutEffect(
+    () => notify.current(),
+    [size, color, marker, eraser, navigate, diameter, partial],
+  );
 }
 let sequence = 0;
 const pending = new Map<number, (s: string) => void>();

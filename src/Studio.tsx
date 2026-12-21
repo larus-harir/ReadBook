@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -24,18 +24,26 @@ import {
   X,
   Settings2,
   Copy,
+  ClipboardPaste,
+  CopyPlus,
+  RotateCw,
+  Shrink,
+  Expand,
   Trash2,
 } from "lucide-react";
 import { type Book, type Library, type Page, photo, exportPage } from "./data";
 import { Btn, Modal, PageList } from "./ui";
+import { type Tool, Paper, recognize } from "./Ink";
 import {
-  type Box,
-  type Tool,
+  type Selection,
   type Drawing,
-  Paper,
-  recognize,
   withoutSelection,
-} from "./Ink";
+  transform,
+  clamp,
+  bounds,
+} from "./drawing";
+import { resize } from "./navigation";
+import { tablet } from "./tablet";
 const tools = [
   ["펜", Pen],
   ["형광펜", Highlighter],
@@ -46,7 +54,26 @@ const tools = [
 const colors = ["#242d38", "#20599b", "#b83239", "#16785e", "#ffcd36"];
 const panels = ["메모", "옮긴 글", "참고", "페이지"] as const;
 type Panel = (typeof panels)[number];
+function usePreference<T>(
+  key: string,
+  initial: T,
+  valid: (value: T) => boolean,
+) {
+  const [value, set] = useState<T>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("ink." + key) ?? "null");
+      if (tablet && typeof saved === typeof initial && valid(saved))
+        return saved as T;
+    } catch {}
+    return initial;
+  });
+  useEffect(() => {
+    if (tablet) localStorage.setItem("ink." + key, JSON.stringify(value));
+  }, [key, value]);
+  return [value, set] as const;
+}
 type Props = {
+  clipboard: React.MutableRefObject<Drawing | undefined>;
   page: Page;
   book: Book;
   data: Library;
@@ -61,6 +88,7 @@ type Props = {
 };
 export function Studio({
   page: p,
+  clipboard,
   book: b,
   data,
   back,
@@ -72,14 +100,44 @@ export function Studio({
   status,
   cloud,
 }: Props) {
-  const [tool, setTool] = useState<Tool>("펜");
+  const [lastPen, remember] = usePreference<Tool>(
+    "tool",
+    "펜",
+    (v) => v === "펜" || v === "형광펜",
+  );
+  const [tool, setTool] = useState<Tool>(lastPen);
+  const [partial, setPartial] = usePreference<boolean>(
+    "partial",
+    false,
+    () => true,
+  );
+  const [diameter, setDiameter] = usePreference<number>(
+    "diameter",
+    24,
+    (v) => v >= 6 && v <= 90,
+  );
+  const eraser = tool === "지우개";
+  const desk = useRef<HTMLDivElement>(null);
+  const [copied, showCopy] = useState(false);
   const [penOnly, setPen] = useState(
     localStorage.pen == null ? !!window.Tablet : localStorage.pen === "true",
   );
-  const [pen, setColor] = useState(colors[0]),
-    [highlight, setHighlight] = useState(colors[4]);
-  const [size, setSize] = useState(3),
-    [thick, setThick] = useState(22);
+  const [pen, setColor] = usePreference("color", colors[0], (v) =>
+      colors.includes(v),
+    ),
+    [highlight, setHighlight] = usePreference("highlight", colors[4], (v) =>
+      colors.includes(v),
+    );
+  const [size, setSize] = usePreference<number>(
+      "size",
+      3,
+      (v) => v >= 1 && v <= 12,
+    ),
+    [thick, setThick] = usePreference<number>(
+      "thick",
+      22,
+      (v) => v >= 8 && v <= 45,
+    );
   const marker = tool === "형광펜",
     color = marker ? highlight : pen,
     width = marker ? thick : size;
@@ -91,7 +149,7 @@ export function Studio({
         : undefined,
   );
   const [focus, setFocus] = useState(false);
-  const [box, setBox] = useState<Box>();
+  const [box, setBox] = useState<Selection>();
   const [zoom, setZoom] = useState(100);
   const [modal, setModal] = useState("");
   const [processing, process] = useState(false);
@@ -108,6 +166,27 @@ export function Studio({
     future.current = [];
     update(d);
   }
+  function adjust(
+    scale = 1,
+    rotate = false,
+    copy = false,
+    source = box?.group,
+  ) {
+    if (!source) return;
+    const delta = copy ? 30 : 0;
+    const result = transform(p, source, delta, delta, scale, rotate, copy);
+    commit(result.drawing);
+    setBox(result.box);
+    showCopy(false);
+  }
+  function magnify(value: number) {
+    const area = desk.current!;
+    const r = area.getBoundingClientRect();
+    const scale = clamp(value, 60, 300);
+    resize(area, scale, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    setZoom(scale);
+    area.dispatchEvent(new Event("geometry"));
+  }
   function undo(redo = false) {
     const a = redo ? future : past,
       other = redo ? past : future;
@@ -120,22 +199,25 @@ export function Studio({
     .filter((v) => v.book === b.id)
     .sort((a, b) => a.created - b.created);
   const index = pages.indexOf(p);
-  const refs = data.pages
-    .filter(
-      (v) =>
-        v.id !== p.id &&
-        [
-          v.title,
-          v.tags,
-          v.memo,
-          v.transcript,
-          data.books.find((b) => b.id === v.book)?.title,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-    )
-    .sort((a, b) => b.updated - a.updated);
+  const refs =
+    panel !== "참고"
+      ? []
+      : data.pages
+          .filter(
+            (v) =>
+              v.id !== p.id &&
+              [
+                v.title,
+                v.tags,
+                v.memo,
+                v.transcript,
+                data.books.find((b) => b.id === v.book)?.title,
+              ]
+                .join(" ")
+                .toLowerCase()
+                .includes(query.toLowerCase()),
+          )
+          .sort((a, b) => b.updated - a.updated);
   const latest = useRef(p);
   latest.current = p;
   const pending = useRef(false);
@@ -180,7 +262,9 @@ export function Studio({
     );
   }
   return (
-    <div className={"studio" + (focus ? " focus" : "")}>
+    <div
+      className={"studio" + (tablet ? " tablet" : "") + (focus ? " focus" : "")}
+    >
       <header className="studioHead">
         <Btn label="뒤로" onClick={back}>
           <ArrowLeft />
@@ -210,7 +294,7 @@ export function Studio({
           <NotebookPen />
         </Btn>
       </header>
-      <div className="toolbar">
+      <div className="toolbar" role="toolbar" aria-label="필기 도구">
         {tools.map(([t, Icon]) => (
           <Btn
             key={t}
@@ -218,6 +302,8 @@ export function Studio({
             aria-pressed={tool === t}
             onClick={() => {
               setTool(t);
+              if (t === "펜" || t === "형광펜") remember(t);
+              showCopy(false);
               setBox(undefined);
             }}
           >
@@ -225,29 +311,72 @@ export function Studio({
           </Btn>
         ))}
         <i />
-        {colors.map((c) => (
-          <Btn
-            key={c}
-            label={"색상 " + c}
-            className="swatch"
-            aria-pressed={color === c}
-            onClick={() => {
-              (marker ? setHighlight : setColor)(c);
-              if (!marker) setTool("펜");
-              setBox(undefined);
-            }}
-          >
-            <span style={{ background: c }} />
-          </Btn>
-        ))}
-        <input
-          type="range"
-          aria-label="굵기"
-          min={marker ? 8 : 1}
-          max={marker ? 45 : 12}
-          value={width}
-          onChange={(e) => (marker ? setThick : setSize)(+e.target.value)}
-        />
+        {tablet && eraser ? (
+          <div className="palette">
+            {[false, true].map((part) => (
+              <Btn
+                key={String(part)}
+                label={part ? "부분 지우개" : "획 지우개"}
+                aria-pressed={partial === part}
+                onClick={() => setPartial(part)}
+              >
+                {part ? "부분" : "획"}
+              </Btn>
+            ))}
+            <input
+              type="range"
+              aria-label="지우개 크기"
+              min={6}
+              max={90}
+              value={diameter}
+              onChange={(e) => setDiameter(+e.target.value)}
+            />
+            <output>{diameter}</output>
+          </div>
+        ) : tablet && tool === "영역 선택" ? (
+          <div className="palette selectionTools">
+            <Btn
+              label="붙여넣기"
+              disabled={!clipboard.current}
+              onClick={() => adjust(1, false, true, clipboard.current)}
+            >
+              <ClipboardPaste />
+              붙여넣기
+            </Btn>
+            {copied && <small role="status">복사됨</small>}
+          </div>
+        ) : (
+          <div className="palette">
+            {" "}
+            {colors.map((c) => (
+              <Btn
+                key={c}
+                label={"색상 " + c}
+                className="swatch"
+                aria-pressed={color === c}
+                onClick={() => {
+                  (marker ? setHighlight : setColor)(c);
+                  if (!marker) {
+                    setTool("펜");
+                    remember("펜");
+                  }
+                  setBox(undefined);
+                }}
+              >
+                <span style={{ background: c }} />
+              </Btn>
+            ))}
+            <input
+              type="range"
+              aria-label="굵기"
+              min={marker ? 8 : 1}
+              max={marker ? 45 : 12}
+              value={width}
+              onChange={(e) => (marker ? setThick : setSize)(+e.target.value)}
+            />
+            {tablet && <output>{width}</output>}
+          </div>
+        )}
         <i />
         <Btn
           label="실행 취소"
@@ -285,7 +414,7 @@ export function Studio({
               const item = { src, w, h, x: 60, y: 80 };
               commit({ ink: p.ink, photos: [...p.photos, item] });
               setTool("영역 선택");
-              setBox(item);
+              setBox(bounds({ ink: [], photos: [item] }));
             } catch {
               alert("사진을 불러오지 못했습니다.");
             } finally {
@@ -312,13 +441,56 @@ export function Studio({
         </Btn>
       </div>
       <div className="work">
-        <div className="desk">
+        {tablet && box?.group && (
+          <div className="selectionActions" role="group" aria-label="선택 편집">
+            <Btn
+              label="선택 축소"
+              disabled={Math.max(box.w, box.h) < 8}
+              onClick={() => adjust(0.8)}
+            >
+              <Shrink />
+            </Btn>
+            <Btn label="선택 확대" onClick={() => adjust(1.25)}>
+              <Expand />
+            </Btn>
+            <Btn label="오른쪽으로 90도 회전" onClick={() => adjust(1, true)}>
+              <RotateCw />
+            </Btn>
+            <Btn
+              label="선택 복사"
+              onClick={() => {
+                clipboard.current = box.group;
+                showCopy(true);
+              }}
+            >
+              <Copy />
+            </Btn>
+            <Btn label="복제" onClick={() => adjust(1, false, true)}>
+              <CopyPlus />
+            </Btn>
+            <Btn
+              label="선택 삭제"
+              onClick={() => {
+                commit(withoutSelection(p, box));
+                setBox(undefined);
+              }}
+            >
+              <Trash2 />
+            </Btn>
+            <Btn label="선택 해제" onClick={() => setBox(undefined)}>
+              <X />
+            </Btn>
+          </div>
+        )}
+        <div className="desk" ref={desk}>
           <div
             className="sheet"
             style={{ width: zoom + "%", maxWidth: zoom * 9 }}
           >
             <Paper
               active
+              rubber={tablet ? { partial, diameter } : undefined}
+              onZoom={tablet ? setZoom : undefined}
               page={p}
               {...{ box, setBox, commit, tool, color, width, penOnly }}
             />
@@ -483,7 +655,7 @@ export function Studio({
             </option>
           ))}
         </select>
-        {box && (
+        {!tablet && box?.group && (
           <Btn
             label="선택 삭제"
             onClick={() => {
@@ -498,15 +670,15 @@ export function Studio({
         <Btn
           label="축소"
           disabled={zoom <= 60}
-          onClick={() => setZoom(zoom - 20)}
+          onClick={() => magnify(zoom - 20)}
         >
           <Minus />
         </Btn>
-        <button onClick={() => setZoom(100)}>{zoom}%</button>
+        <button onClick={() => magnify(100)}>{zoom}%</button>
         <Btn
           label="확대"
           disabled={zoom >= 300}
-          onClick={() => setZoom(zoom + 20)}
+          onClick={() => magnify(zoom + 20)}
         >
           <Plus />
         </Btn>
@@ -605,15 +777,17 @@ export function Studio({
           </footer>
         </Modal>
       )}
-      <div className="print">
-        <h1>
-          {b.title} · {p.title}
-        </h1>
-        {p.chapter} {p.position || ""}
-        <Paper page={p} />
-        <p>{p.transcript}</p>
-        <p>{p.memo}</p>
-      </div>
+      {!tablet && (
+        <div className="print">
+          <h1>
+            {b.title} · {p.title}
+          </h1>
+          {p.chapter} {p.position || ""}
+          <Paper page={p} />
+          <p>{p.transcript}</p>
+          <p>{p.memo}</p>
+        </div>
+      )}
     </div>
   );
 }

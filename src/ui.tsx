@@ -242,6 +242,16 @@ export function Shelf({
     .filter((p) => !p.organized)
     .sort((a, b) => b.updated - a.updated)
     .slice(0, 3);
+  if (!books.length)
+    return (
+      <main className="firstBook">
+        <h1>나의 서재</h1>
+        <p>읽고 있는 책을 등록해 보세요.</p>
+        <button className="primary" onClick={add}>
+          <Plus />책 등록
+        </button>
+      </main>
+    );
   const current = books.find((b) => b.status === "읽는 중");
   const visible = books.filter((b) => filter === "전체" || b.status === filter);
   if (sort === "제목순")

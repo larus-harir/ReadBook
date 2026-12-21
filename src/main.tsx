@@ -25,6 +25,7 @@ import {
   type Library,
 } from "./data";
 import { Archive, Shelf, Btn, Modal, BookForm } from "./ui";
+import type { Drawing } from "./drawing";
 import { Studio } from "./Studio";
 import "./style.css";
 
@@ -56,9 +57,7 @@ function App({ initial }: { initial: Library }) {
   const [status, report] = useState("저장됨");
   const [failure, fail] = useState("");
   const latest = useRef(initial);
-  const saved = useRef<Library | null>(
-    initial.books.some((b) => b.sample) ? null : initial,
-  );
+  const saved = useRef<Library>(initial);
   const writing = useRef(false);
   const page = data.pages.find((p) => p.id === active);
   const book = data.books.find((b) => b.id === page?.book);
@@ -71,11 +70,7 @@ function App({ initial }: { initial: Library }) {
   }, [dark]);
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => {
-      if (
-        writing.current ||
-        (saved.current !== null && latest.current !== saved.current) ||
-        failure
-      ) {
+      if (writing.current || latest.current !== saved.current || failure) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -206,7 +201,7 @@ function App({ initial }: { initial: Library }) {
     navigator.storage?.persist?.().catch(() => {});
   };
   const existing = form && data.books.some((b) => b.id === form.id);
-  const samples = books.some((b) => b.sample);
+  const clipboard = useRef<Drawing | undefined>(undefined);
   return (
     <>
       {failure && (
@@ -219,6 +214,7 @@ function App({ initial }: { initial: Library }) {
       {page && book ? (
         <Studio
           key={page.id}
+          clipboard={clipboard}
           page={page}
           book={book}
           data={data}
@@ -273,9 +269,11 @@ function App({ initial }: { initial: Library }) {
                 >
                   {dark ? <Sun /> : <Moon />}
                 </Btn>
-                <button className="syncState" onClick={() => configure(true)}>
-                  {cloud.status}
-                </button>
+                {(!window.Tablet || localStorage.readbookConnection) && (
+                  <button className="syncState" onClick={() => configure(true)}>
+                    {cloud.status}
+                  </button>
+                )}
                 <Btn label="설정" onClick={() => configure(true)}>
                   <Settings />
                 </Btn>
@@ -299,18 +297,6 @@ function App({ initial }: { initial: Library }) {
               edit={edit}
               open={enter}
             />
-          )}
-          {samples && (
-            <div className="sample">
-              예시 서재입니다. 새 책을 등록하면 사용하지 않은 예시가 사라집니다.
-              <button
-                onClick={() =>
-                  change({ ...data, books: books.filter((b) => !b.sample) })
-                }
-              >
-                예시 지우기
-              </button>
-            </div>
           )}
         </>
       )}
@@ -346,7 +332,9 @@ function App({ initial }: { initial: Library }) {
       )}
       {settings && (
         <Modal title="서재 설정" close={() => configure(false)}>
-          <CloudSettings cloud={cloud} />
+          {(!window.Tablet || localStorage.readbookConnection) && (
+            <CloudSettings cloud={cloud} />
+          )}
           <small>
             {window.Tablet || offline
               ? "오프라인 사용 준비 완료"
@@ -354,8 +342,9 @@ function App({ initial }: { initial: Library }) {
           </small>
           <h3>백업 및 복원</h3>
           <p>
-            기기 동기화를 연결하기 전에는 로컬에만 저장됩니다. 사이트 데이터를
-            지우기 전에 백업하세요. 다른 기기에서도 백업 파일을 열 수 있습니다.
+            {window.Tablet
+              ? "앱을 삭제하거나 기기를 초기화하기 전에 기록을 파일로 백업하세요."
+              : "사이트 데이터를 지우기 전에 백업하세요. 다른 기기에서도 백업 파일을 열 수 있습니다."}
           </p>
           <p>
             백업에는 사진과 필기 전체가 포함됩니다. 암호화되지 않은 파일이므로
@@ -411,6 +400,7 @@ function App({ initial }: { initial: Library }) {
                     )
                   ) {
                     backup(latest.current);
+                    clipboard.current = undefined;
                     change(sync ? merge(latest.current, restored) : restored);
                     configure(false);
                     go("나의 서재");

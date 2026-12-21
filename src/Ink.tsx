@@ -2,25 +2,22 @@ import { useStylus, digitalInk, tablet } from "./tablet";
 import { flushSync } from "react-dom";
 import { useRef, useLayoutEffect, type PointerEvent as PE } from "react";
 import type { Page, Point, Stroke } from "./data";
-export const W = 900,
-  H = 1200;
+import { useNavigation } from "./navigation";
+import {
+  W,
+  H,
+  bounds,
+  inside,
+  groupAt,
+  occupied,
+  transform,
+  erase,
+  type Box,
+  type Drawing,
+  type Selection,
+  type Rubber,
+} from "./drawing";
 export type Tool = "펜" | "형광펜" | "지우개" | "영역 선택" | "손";
-export type Box = { x: number; y: number; w: number; h: number };
-export type Drawing = Pick<Page, "photos" | "ink">;
-function inside(b: Box, p: { x: number; y: number }) {
-  return p.x >= b.x && p.y >= b.y && p.x <= b.x + b.w && p.y <= b.y + b.h;
-}
-function selected(b: Box, s: Stroke) {
-  return s.points.some((p) => inside(b, p));
-}
-export function withoutSelection(page: Page, box: Box): Drawing {
-  return {
-    ink: page.ink.filter((s) => !selected(box, s)),
-    photos: page.photos.filter(
-      (p) => !inside(box, { x: p.x + p.w / 2, y: p.y + p.h / 2 }),
-    ),
-  };
-}
 function segment(ctx: CanvasRenderingContext2D, s: Stroke, a: Point, b: Point) {
   ctx.lineCap = "round";
   ctx.lineWidth = s.width * (s.marker ? 1 : 0.35 + 0.65 * (a.p + b.p));
@@ -50,18 +47,6 @@ function render(canvas: HTMLCanvasElement, ink: Stroke[]) {
   ctx.clearRect(0, 0, W, H);
   for (const stroke of ink) paint(ctx, stroke);
 }
-function hit(s: Stroke, p: Point) {
-  return s.points.some((a, i) => {
-    const b = s.points[i + 1] || a,
-      x = b.x - a.x,
-      y = b.y - a.y;
-    const t = Math.max(
-      0,
-      Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)),
-    );
-    return Math.hypot(p.x - a.x - x * t, p.y - a.y - y * t) < s.width / 2 + 9;
-  });
-}
 function css(b: Box) {
   return {
     left: (b.x / W) * 100 + "%",
@@ -80,16 +65,20 @@ export function Paper({
   color = "#222222",
   width = 3,
   penOnly,
+  rubber = { diameter: 18, partial: false },
+  onZoom,
 }: {
   page: Page;
   active?: boolean;
-  box?: Box;
-  setBox?: (b?: Box) => void;
+  box?: Selection;
+  setBox?: (b?: Selection) => void;
   commit?: (d: Drawing) => void;
   tool?: Tool;
   color?: string;
   width?: number;
   penOnly?: boolean;
+  rubber?: Rubber;
+  onZoom?: (scale: number) => void;
 }) {
   const base = useRef<HTMLCanvasElement>(null),
     layer = useRef<HTMLCanvasElement>(null);
@@ -97,21 +86,75 @@ export function Paper({
     id: number;
     start: Point;
     stroke: Stroke;
-    move?: Box;
+    move?: Selection;
+    last?: Point;
+    touch: boolean;
     drawing: Drawing;
     tool: Tool;
     scroll: number[];
   } | null>(null);
+  const erasing = useRef<{ id: number; ink: Stroke[]; last?: Point } | null>(
+    null,
+  );
   useStylus(
     layer,
     page.id,
-    !!active && (tool === "펜" || tool === "형광펜"),
-    { size: width, color, marker: tool === "형광펜", penOnly },
-    (stroke) =>
-      flushSync(() =>
-        commit?.({ ink: [...page.ink, stroke], photos: page.photos }),
-      ),
+    !!active,
+    {
+      size: width,
+      color,
+      marker: tool === "형광펜",
+      eraser: tool === "지우개",
+      navigate: tool === "영역 선택" || tool === "손",
+      ...rubber,
+    },
+    (packet) => {
+      if (!packet.erase) {
+        const { points, width, color, marker } = packet;
+        if (points.length)
+          flushSync(() =>
+            commit?.({
+              ink: [...page.ink, { points, width, color, marker }],
+              photos: page.photos,
+            }),
+          );
+        return;
+      }
+      const batch =
+        erasing.current?.id === packet.id
+          ? erasing.current
+          : { id: packet.id, ink: page.ink, last: undefined };
+      erasing.current = batch;
+      if (packet.erase === "cancel") {
+        render(base.current!, page.ink);
+        erasing.current = null;
+        return;
+      }
+      const next = erase(
+        batch.ink,
+        packet.points,
+        {
+          diameter: packet.diameter ?? rubber.diameter,
+          partial: packet.partial ?? rubber.partial,
+        },
+        batch.last,
+      );
+      if (packet.erase === "preview") {
+        if (next !== batch.ink) render(base.current!, next);
+        batch.ink = next;
+        batch.last = packet.points.at(-1) ?? batch.last;
+      } else {
+        erasing.current = null;
+        if (next !== page.ink)
+          flushSync(() => commit?.({ ink: next, photos: page.photos }));
+      }
+    },
   );
+  useNavigation(layer, !!penOnly || tool === "손", onZoom, () => {
+    if (action.current && !action.current.touch) return false;
+    if (action.current) cancel();
+    return true;
+  });
   const previous = useRef<Stroke[]>([]);
   useLayoutEffect(() => {
     const old = previous.current;
@@ -144,12 +187,15 @@ export function Paper({
     const start = point(e.nativeEvent, e.currentTarget.getBoundingClientRect());
     const mode = e.button === 5 ? "지우개" : tool;
     const move =
-      mode === "영역 선택" && box && inside(box, start) ? box : undefined;
+      mode === "영역 선택" && box?.group && inside(box, start)
+        ? box
+        : undefined;
     if (!move) setBox?.();
     const area = e.currentTarget.closest(".desk")!;
     action.current = {
       id: e.pointerId,
       start,
+      touch: e.pointerType === "touch",
       stroke: { color, width, marker: mode === "형광펜", points: [] },
       move,
       tool: mode,
@@ -181,51 +227,24 @@ export function Paper({
         });
         return;
       }
-      const strokes = page.ink.filter((st) => selected(m, st));
-      let left = m.x,
-        top = m.y,
-        right = m.x + m.w,
-        bottom = m.y + m.h;
-      for (const st of strokes)
-        for (const p of st.points) {
-          left = Math.min(left, p.x);
-          top = Math.min(top, p.y);
-          right = Math.max(right, p.x);
-          bottom = Math.max(bottom, p.y);
-        }
-      const photos = page.photos.filter((p) =>
-        inside(m, { x: p.x + p.w / 2, y: p.y + p.h / 2 }),
-      );
-      for (const p of photos) {
-        left = Math.min(left, p.x);
-        top = Math.min(top, p.y);
-        right = Math.max(right, p.x + p.w);
-        bottom = Math.max(bottom, p.y + p.h);
-      }
-      const dx = Math.max(-left, Math.min(W - right, end.x - s.x)),
-        dy = Math.max(-top, Math.min(H - bottom, end.y - s.y));
-      const shift = <T extends { x: number; y: number }>(p: T) => ({
-        ...p,
-        x: p.x + dx,
-        y: p.y + dy,
-      });
-      a.drawing = {
-        ink: page.ink.map((st) =>
-          strokes.includes(st) ? { ...st, points: st.points.map(shift) } : st,
-        ),
-        photos: page.photos.map((p) => (photos.includes(p) ? shift(p) : p)),
-      };
+      const moved = transform(page, m.group!, end.x - s.x, end.y - s.y);
+      a.drawing = moved.drawing;
       render(base.current!, a.drawing.ink);
-      setBox?.(shift(m));
+      const origin = bounds(m.group!);
+      setBox?.({
+        ...m,
+        x: m.x + moved.box.x - origin.x,
+        y: m.y + moved.box.y - origin.y,
+        group: moved.box.group,
+      });
       return;
     }
     const events = e.nativeEvent.getCoalescedEvents?.();
     const points = events?.length ? events.map((ev) => point(ev, r)) : [end];
     if (a.tool === "지우개") {
-      const next = a.drawing.ink.filter(
-        (st) => !points.some((p) => hit(st, p)),
-      );
-      if (next.length !== a.drawing.ink.length) {
+      const next = erase(a.drawing.ink, points, rubber, a.last);
+      a.last = points.at(-1);
+      if (next !== a.drawing.ink) {
         a.drawing.ink = next;
         render(base.current!, next);
       }
@@ -238,19 +257,65 @@ export function Paper({
       a.stroke.points.push(p);
     }
   }
+  function cancel() {
+    action.current = null;
+    render(layer.current!, []);
+    render(base.current!, page.ink);
+    setBox?.();
+  }
   function end(e: PE<HTMLCanvasElement>) {
     const a = action.current;
     if (!a || a.id !== e.pointerId) return;
+    if (e.type === "pointercancel" || e.type === "lostpointercapture")
+      return cancel();
+    if (a.tool === "지우개" || a.tool === "영역 선택") drag(e);
     action.current = null;
-    if (a.stroke.points.length) a.drawing.ink = [...a.drawing.ink, a.stroke];
-    if (a.drawing.ink !== page.ink) commit?.(a.drawing);
-    render(layer.current!, []);
+    if (a.tool === "영역 선택" && !a.move) {
+      const end = point(e.nativeEvent, e.currentTarget.getBoundingClientRect());
+      const b = {
+        x: Math.min(end.x, a.start.x),
+        y: Math.min(end.y, a.start.y),
+        w: Math.abs(end.x - a.start.x),
+        h: Math.abs(end.y - a.start.y),
+      };
+      const group = groupAt(page, b);
+      setBox?.(
+        occupied(group) && b.w > 1 && b.h > 1 ? { ...b, group } : undefined,
+      );
+      return;
+    }
+    if (a.stroke.points.length) {
+      a.drawing.ink = [...a.drawing.ink, a.stroke];
+      render(layer.current!, []);
+    }
+    if (a.drawing.ink !== page.ink || a.drawing.photos !== page.photos)
+      commit?.(a.drawing);
   }
+  const preview = action.current?.move
+    ? action.current.drawing.photos
+    : page.photos;
   return (
     <div className={"paper paper" + page.paper}>
-      {page.photos.map((p, i) => (
-        <img key={i} src={p.src} alt="노트 사진" style={css(p)} />
-      ))}
+      {preview.map((p, i) => {
+        const angle = p.turn ?? 0;
+        const b =
+          angle % 2
+            ? {
+                x: p.x + (p.w - p.h) / 2,
+                y: p.y + (p.h - p.w) / 2,
+                w: p.h,
+                h: p.w,
+              }
+            : p;
+        return (
+          <img
+            key={i}
+            src={p.src}
+            alt="노트 사진"
+            style={{ ...css(b), transform: "rotate(" + angle * 90 + "deg)" }}
+          />
+        );
+      })}
       <canvas ref={base} width={W * 2} height={H * 2} />
       {active && (
         <canvas
@@ -275,8 +340,8 @@ export function Paper({
   );
 }
 
-export async function recognize(page: Page, box?: Box) {
-  const ink = box ? page.ink.filter((s) => selected(box, s)) : page.ink;
+export async function recognize(page: Page, box?: Selection) {
+  const ink = box ? groupAt(page, box).ink : page.ink;
   if (!ink.length) throw Error("인식할 필기가 없습니다.");
   if (tablet) return digitalInk(ink);
   // Split lines at clear horizontal gaps. Avoid separating the components of one Korean syllable.

@@ -60,6 +60,7 @@ const pageSchema = z.object({
       y: num,
       w: num.positive(),
       h: num.positive(),
+      turn: num.int().min(0).max(3).optional(),
     }),
   ),
   memo: str,
@@ -81,7 +82,8 @@ export const schema = z
         (p) => ids.has(p.book) && !d.books.find((b) => b.id === p.book)?.sample,
       )
     );
-  });
+  })
+  .transform((d) => ({ ...d, books: d.books.filter((b) => !b.sample) }));
 export type Library = z.infer<typeof schema>;
 export const today = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
@@ -124,31 +126,6 @@ export function blankPage(b: Book): Page {
     transcript: "",
   };
 }
-function examples(): Library {
-  return {
-    version: 1,
-    pages: [],
-    books: [
-      ["데미안", "헤르만 헤세", 126, 240],
-      ["진달래꽃", "김소월", 38, 160],
-      ["월든", "헨리 데이비드 소로", 0, 480],
-      ["나는 고양이로소이다", "나쓰메 소세키", 74, 464],
-      ["어린 왕자", "앙투안 드 생텍쥐페리", 128, 128],
-      ["인간 실격", "다자이 오사무", 0, 192],
-    ].map(([title, author, position, total], art) => ({
-      ...blankBook(),
-      title: String(title),
-      author: String(author),
-      position: +position,
-      total: +total,
-      art,
-      sample: true,
-      updated: 6 - art,
-      status: position === total ? "완독" : position ? "읽는 중" : "읽을 예정",
-    })),
-  };
-}
-
 const db = openDB("reader-library", 1, {
   upgrade(d) {
     for (const s of ["books", "pages", "meta"]) d.createObjectStore(s);
@@ -163,7 +140,7 @@ export async function load(): Promise<Library> {
     tx.objectStore("meta").get("revision"),
   ]);
   revision = rev ?? 0;
-  if (!revision) return examples();
+
   return schema.parse({ version: 1, books, pages });
 }
 // Compare revisions within the write transaction so stale tabs cannot overwrite new notes.
