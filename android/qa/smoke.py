@@ -248,9 +248,11 @@ if "--reboot-ci-emulator" in sys.argv:
 # scrollable toolbar. The CI system image can use a different font scale.
 time.sleep(1)
 img = screen()
-swatch = mask(img, "#ffcd36").getbbox()
+# Android's navigation area can also contain the yellow accent.
+toolbar = img.crop((0, 70, img.width, 145))
+swatch = mask(toolbar, "#ffcd36").getbbox()
 assert swatch
-row = (swatch[1]+swatch[3])//2 - 51
+row = 70 + (swatch[1]+swatch[3])//2 - 51
 strip = img.crop((img.width-64, row-17, img.width, row+18))
 dark = strip.convert("L").point([255 if i<146 else 0 for i in range(256)])
 dots = dark.getbbox()
