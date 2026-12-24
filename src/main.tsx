@@ -28,6 +28,9 @@ import { Archive, Shelf, Btn, Modal, BookForm } from "./ui";
 import type { Drawing } from "./drawing";
 import { Studio } from "./Studio";
 import "./style.css";
+import "./tablet.css";
+import { tablet } from "./tablet";
+if (tablet) document.documentElement.classList.add("android");
 
 const brand = document.title;
 const root = createRoot(document.getElementById("root")!);
@@ -40,14 +43,28 @@ load()
   .catch(() =>
     root.render(
       <main>
-        서재를 읽을 수 없습니다. 브라우저 저장 공간 권한과 사이트 주소를 확인해
-        주세요. 기존 데이터는 지우지 마세요.
+        서재를 읽을 수 없습니다.{" "}
+        {tablet
+          ? "기기의 저장 공간을 확인해 주세요."
+          : "브라우저 저장 공간 권한과 사이트 주소를 확인해 주세요."}{" "}
+        기존 데이터는 지우지 마세요.
       </main>,
     ),
   );
 function App({ initial }: { initial: Library }) {
   const [data, set] = useState(initial);
   const [view, go] = useState("나의 서재");
+  const [archiveBook, filterBook] = useState("");
+  const [archiveQuery, setArchiveQuery] = useState("");
+  function navigate(dest: string, id = "") {
+    filterBook(id);
+    setArchiveQuery("");
+    go(dest);
+    if (dest === "검색")
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>(".find input")?.focus(),
+      );
+  }
   const [active, select] = useState("");
   const [form, edit] = useState<Book>();
   const [sync, setSync] = useState(true);
@@ -239,7 +256,10 @@ function App({ initial }: { initial: Library }) {
                   fill="currentColor"
                 >
                   <path d="M2 8Q10 7 18.5 13V35Q10 29 2 30ZM38 8Q30 7 21.5 13V35Q30 29 38 30Z" />
-                  <path d="M27 5L33 3V21L30 18L27 22Z" fill="#d28b52" />
+                  <path
+                    d="M27 5L33 3V21L30 18L27 22Z"
+                    fill={tablet ? "#ff7f50" : "#d28b52"}
+                  />
                 </svg>
                 {brand}
               </button>
@@ -247,8 +267,10 @@ function App({ initial }: { initial: Library }) {
                 {["나의 서재", "독서 기록"].map((k, i) => (
                   <button
                     key={k}
-                    aria-pressed={view === k}
-                    onClick={() => go(k)}
+                    aria-pressed={
+                      view === k || (tablet && i === 1 && view === "검색")
+                    }
+                    onClick={() => navigate(k)}
                   >
                     {i ? <NotebookTabs /> : <LibraryBig />}
                     {k}
@@ -259,7 +281,7 @@ function App({ initial }: { initial: Library }) {
                 <Btn
                   label="검색"
                   aria-pressed={view === "검색"}
-                  onClick={() => go("검색")}
+                  onClick={() => navigate("검색")}
                 >
                   <Search />
                 </Btn>
@@ -282,6 +304,7 @@ function App({ initial }: { initial: Library }) {
           </div>
           {view === "나의 서재" ? (
             <Shelf
+              records={(id) => navigate("독서 기록", id)}
               data={data}
               enter={enter}
               books={books}
@@ -292,6 +315,11 @@ function App({ initial }: { initial: Library }) {
           ) : (
             <Archive
               key={view}
+              book={archiveBook}
+              setBook={filterBook}
+              query={archiveQuery}
+              setQuery={setArchiveQuery}
+              resume={resume}
               data={data}
               search={view === "검색"}
               edit={edit}
@@ -335,47 +363,52 @@ function App({ initial }: { initial: Library }) {
           {(!window.Tablet || localStorage.readbookConnection) && (
             <CloudSettings cloud={cloud} />
           )}
-          <small>
-            {window.Tablet || offline
-              ? "오프라인 사용 준비 완료"
-              : "오프라인 설치가 확인되지 않았습니다."}
-          </small>
-          <h3>백업 및 복원</h3>
+          {!tablet && (
+            <small>
+              {offline
+                ? "오프라인 사용 준비 완료"
+                : "오프라인 설치가 확인되지 않았습니다."}
+            </small>
+          )}
+          <h3>{tablet ? "기기에 저장된 기록" : "백업 및 복원"}</h3>
           <p>
-            {window.Tablet
-              ? "앱을 삭제하거나 기기를 초기화하기 전에 기록을 파일로 백업하세요."
-              : "사이트 데이터를 지우기 전에 백업하세요. 다른 기기에서도 백업 파일을 열 수 있습니다."}
-          </p>
-          <p>
-            백업에는 사진과 필기 전체가 포함됩니다. 암호화되지 않은 파일이므로
-            안전하게 보관하세요.
+            {tablet
+              ? "앱을 삭제하기 전에 책과 노트를 파일로 백업하세요."
+              : "사이트 데이터를 지우기 전에 백업하세요."}{" "}
+            백업 파일은 암호화되지 않습니다.
           </p>
           <button className="primary" onClick={() => backup(data)}>
             <Download />
             전체 백업
           </button>
+          {tablet && <h3 className="restoreHeading">백업 파일 가져오기</h3>}
           <div className="choices">
             {[true, false].map((mode) => (
               <button
                 key={String(mode)}
+                aria-label={mode ? "기기 간 병합" : "전체 복원"}
                 aria-pressed={mode === sync}
                 onClick={() => setSync(mode)}
               >
-                {mode ? "기기 간 병합" : "전체 복원"}
+                {mode ? (tablet ? "기록 합치기" : "기기 간 병합") : "전체 복원"}
               </button>
             ))}
           </div>
           <p>
             {sync
-              ? "같은 기록은 수정 시간이 더 늦은 쪽을 사용합니다. 삭제는 동기화되지 않습니다."
-              : "현재 서재 전체를 파일 내용으로 교체합니다."}{" "}
+              ? "같은 기록은 최근에 수정한 내용을 남깁니다. 기존 책은 삭제하지 않습니다."
+              : "현재 서재의 모든 책과 노트를 파일 내용으로 교체합니다."}{" "}
             {window.Tablet
-              ? "기존 기록이 있으면 먼저 백업 파일을 저장해야 합니다."
+              ? "기존 기록이 있으면 먼저 백업합니다."
               : "계속하면 기존 서재 백업도 다운로드합니다."}
           </p>
-          <label className="restore">
+          <label className={"restore" + (!sync ? " replace" : "")}>
             <Upload />
-            {sync ? "백업 파일 병합" : "파일에서 복원"}
+            {tablet
+              ? "백업 파일 선택"
+              : sync
+                ? "백업 파일 병합"
+                : "파일에서 복원"}
             <input
               type="file"
               accept=".readbook"
@@ -411,7 +444,7 @@ function App({ initial }: { initial: Library }) {
                     clipboard.current = undefined;
                     change(sync ? merge(latest.current, restored) : restored);
                     configure(false);
-                    go("나의 서재");
+                    navigate("나의 서재");
                   }
                 } catch {
                   alert("올바른 백업 파일이 아닙니다. 현재 서재를 유지합니다.");

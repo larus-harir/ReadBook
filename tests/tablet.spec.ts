@@ -302,15 +302,87 @@ test("대화상자 뒤의 펜 입력을 끄고 백업 취소 시 기존 기록 �
     alerts.push(d.message());
     await d.accept();
   });
-  await p
-    .locator("dialog input[type=file]")
-    .setInputFiles({
-      name: "test.readbook",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from('{"books":[],"pages":[],"version":1}'),
-    });
+  await p.locator("dialog input[type=file]").setInputFiles({
+    name: "test.readbook",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from('{"books":[],"pages":[],"version":1}'),
+  });
   await expect.poll(() => alerts.at(-1)).toContain("가져오기를 취소");
   await p.reload();
   await click(p, "이어서 기록하기");
   expect((await stored(p)).ink).toEqual(before.ink);
+});
+
+test("가로·세로 도구 모음, 집중 모드와 노트 옵션, 페이지 이동", async ({
+  page: p,
+}) => {
+  await open(p);
+  for (const [width, height] of [
+    [1280, 800],
+    [768, 1024],
+    [800, 1100],
+  ]) {
+    await p.setViewportSize({ width, height });
+    for (const name of ["지우개", "영역 선택", "펜"]) {
+      await click(p, name);
+      await expect(button(p, name)).toHaveAttribute("aria-pressed", "true");
+      for (const bar of [".studioHead", ".toolbar"]) {
+        expect(
+          await p
+            .locator(bar)
+            .evaluate(
+              (e) => e.scrollWidth <= e.clientWidth && e.clientHeight <= 56,
+            ),
+        ).toBe(true);
+      }
+    }
+  }
+  await click(p, "집중 모드");
+  await expect(p.locator(".studioHead")).toBeHidden();
+  await click(p, "집중 모드");
+  await click(p, "노트 옵션");
+  await p.waitForFunction(() => (window as any).sheet === null);
+  await p.getByLabel("노트 배경").selectOption("모눈");
+  // Android system back dispatches the same cancel event.
+  await p.locator("dialog[open]").dispatchEvent("cancel");
+  await expect(p.locator("dialog")).toHaveCount(0);
+  await p.waitForFunction(() => !!(window as any).sheet);
+  await click(p, "페이지 추가");
+  await expect(button(p, "페이지 목록")).toHaveText("2 / 2");
+  await click(p, "이전 페이지");
+  await expect(p.locator(".paper모눈")).toBeVisible();
+  await click(p, "다음 페이지");
+  await click(p, "페이지 목록");
+  await expect(p.locator(".pageRows button[aria-current=page]")).toContainText(
+    "노트 2",
+  );
+  await p.locator(".pageRows button").first().click();
+  await expect(button(p, "페이지 목록")).toHaveText("1 / 2");
+});
+
+test("짧은 화면에서 메모 입력, 책별 기록 검색과 다크 모드 복원", async ({
+  page: p,
+}) => {
+  await open(p);
+  await click(p, "메모 열기");
+  await p.setViewportSize({ width: 800, height: 370 });
+  const memo = p.getByLabel("텍스트 메모");
+  await memo.fill("첫 장에 남긴 질문");
+  await expect(memo).toBeInViewport({ ratio: 0.9 });
+  await stored(p);
+  await p.setViewportSize({ width: 800, height: 1100 });
+  await click(p, "뒤로");
+  await click(p, "다크 모드");
+  await p.locator(".bookMeta button").click();
+  await expect(p.getByLabel("책 선택")).not.toHaveValue("");
+  await p.getByLabel("기록 검색").fill("질문");
+  await p.locator(".records button").click();
+  await click(p, "메모 열기");
+  await expect(memo).toHaveValue("첫 장에 남긴 질문");
+  await click(p, "뒤로");
+  await expect(p.getByLabel("기록 검색")).toHaveValue("질문");
+  await click(p, "독서 기록");
+  await expect(p.getByLabel("책 선택")).toHaveValue("");
+  await p.reload();
+  await expect(button(p, "라이트 모드")).toBeVisible();
 });

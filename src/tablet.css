@@ -1,0 +1,895 @@
+/* Tablet shell. Handwriting colors are document data, independent of UI themes. */
+.android {
+  --bg: #fafaf8;
+  --panel: #fff;
+  --text: #252830;
+  --soft: #505968;
+  --line: #e2e5e9;
+  --control: #bcc4ce;
+  --green: #253449;
+  --primary: #253449;
+  --pale: #f1f3f6;
+  --desk: #e7ebf0;
+  --accent: #ff7f50;
+  --link: #315f83;
+  --purple: #65527d;
+  --error: #96382f;
+  --focus: #275f93;
+  color-scheme: light;
+  font:
+    15px/1.5 "Noto Sans KR",
+    "Noto Sans CJK KR",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.android.dark {
+  color-scheme: dark;
+  --bg: #151b25;
+  --panel: #1d2532;
+  --pale: #262f3e;
+  --text: #eef1f6;
+  --soft: #bcc7d7;
+  --line: #3a4658;
+  --control: #66768c;
+  --green: #f2f5fa;
+  --primary: #354b65;
+  --accent: #ff946e;
+  --link: #a1c8e8;
+  --purple: #c6b8df;
+  --error: #ffb6ac;
+  --focus: #9bcaff;
+  --desk: #101620;
+}
+.android :is(button, summary, .restore) {
+  touch-action: manipulation;
+  transition: none;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 44px;
+}
+.android :focus-visible {
+  outline-color: var(--focus);
+}
+.android button:active:not(:disabled) {
+  background: var(--pale);
+}
+.android
+  :is(
+    button.primary,
+    button.primary:hover,
+    button.resumeInk,
+    button.resumeInk:hover
+  ) {
+  color: white;
+  background: var(--primary);
+  font-size: 14px;
+  border-radius: 8px;
+  padding: 9px 16px;
+}
+.android :is(button.primary, button.resumeInk):active {
+  background: #324962;
+}
+.android h2 {
+  font-size: 20px;
+  color: var(--green);
+}
+.android h3 {
+  font-size: 14px;
+  color: var(--green);
+  margin: 8px 0;
+}
+.android .wrap,
+.android main {
+  width: min(1180px, 93%);
+}
+.android .wrap {
+  height: 62px;
+  gap: 38px;
+}
+.android .logo {
+  font: 700 20px/1.25 system-ui;
+  gap: 7px;
+  letter-spacing: -0.65px;
+}
+.android .logo svg {
+  width: 28px;
+  height: 28px;
+}
+.android nav button {
+  font-size: 15px;
+}
+.android nav button[aria-pressed="true"]:after {
+  background: var(--accent);
+}
+.android .actions {
+  gap: 4px;
+}
+.android .actions button {
+  min-width: 44px;
+}
+.android .actions svg {
+  width: 21px;
+  height: 21px;
+}
+.android main {
+  padding: 20px 0 36px;
+}
+.android .firstBook {
+  min-height: 68dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.android .firstBook p {
+  margin: 16px 0 22px;
+  font-size: 17px;
+  color: var(--green);
+  font-weight: 550;
+}
+.android .emptyBook {
+  width: 46px;
+  height: 46px;
+  stroke-width: 1.35;
+  color: var(--link);
+}
+.android .filters {
+  border: 0;
+  height: auto;
+  margin: 0 0 24px;
+}
+.android .filters .row {
+  gap: 4px;
+}
+.android .filters button {
+  padding: 0 14px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+.android .filters button[aria-pressed="true"] {
+  background: var(--pale);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+.android .filters button:after {
+  display: none;
+}
+.android .filters small {
+  color: var(--link);
+  font-size: 13px;
+}
+.android .filters select {
+  margin-right: 8px;
+  min-height: 44px;
+}
+.android .grid {
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 28px clamp(20px, 3vw, 44px);
+}
+.android .cover {
+  transition: none;
+  box-shadow:
+    0 3px 7px #1427431f,
+    0 1px 2px #14274322;
+}
+.android .book:hover .cover {
+  transform: none;
+}
+.android .cloth {
+  background: #253449;
+  color: white;
+  text-align: left;
+}
+.android .tone1 {
+  background: #315f83;
+}
+.android .tone2 {
+  background: #65527d;
+}
+.android .tone3 {
+  background: #495d74;
+}
+.android .tone4 {
+  background: #dddfe5;
+  color: #253449;
+}
+.android .cloth > div {
+  padding: 21% 10% 0 15%;
+}
+.android .cloth strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  font: 600 11.6cqw/1.45 var(--serif);
+  letter-spacing: -0.04em;
+}
+.android .cloth small {
+  margin-top: 10%;
+  font-size: 7.4cqw;
+  opacity: 0.9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.android .cloth:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 12%;
+  width: 8%;
+  height: 11%;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+}
+.android .book > strong {
+  margin: 12px 30px 3px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  letter-spacing: -0.035em;
+}
+.android .book > span {
+  min-height: 0;
+}
+.android .more {
+  width: 42px;
+  right: -8px;
+  top: calc((100cqw * 1.5) + 2px);
+  bottom: auto;
+}
+.android article {
+  container-type: inline-size;
+}
+.bookMeta {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--link);
+}
+.bookMeta button {
+  min-width: 44px;
+  margin-right: -6px;
+  gap: 4px;
+  font-size: 13px;
+  padding: 5px;
+}
+.bookMeta svg {
+  width: 17px;
+  height: 17px;
+}
+.bookMeta small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.resumeInk {
+  width: 100%;
+}
+.resumeInk svg {
+  width: 17px;
+}
+/* Records and dialogs */
+.android .find {
+  margin: 0 0 16px;
+  position: relative;
+  gap: 8px;
+}
+.android .find input[type="search"] {
+  order: -1;
+  padding-left: 42px;
+}
+.android .findIcon {
+  position: absolute;
+  left: 13px;
+  color: var(--soft);
+  pointer-events: none;
+}
+.android .find select {
+  max-width: 22%;
+  height: 46px;
+}
+.android .find button[aria-pressed="true"] {
+  color: var(--purple);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.android .result {
+  color: var(--link);
+}
+.android .records .cover {
+  flex: none;
+  width: 48px;
+}
+.android .records .cloth > div {
+  display: none;
+}
+.android .records strong {
+  font-size: 16px;
+}
+.android .records small {
+  font-size: 13px;
+}
+.android .records button {
+  padding: 14px 4px;
+}
+.android .records button:active {
+  background: var(--pale);
+}
+.android dialog {
+  width: min(500px, 94%);
+  padding: 0 24px 22px;
+  border-radius: 14px;
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+  scroll-padding: 68px 0;
+  box-shadow: 0 10px 42px #131d2c33;
+}
+.android dialog::backdrop {
+  background: #131d2c80;
+  backdrop-filter: none;
+}
+.android dialog header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  height: 64px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.android dialog header button {
+  width: 44px;
+  margin-right: -9px;
+}
+.android dialog footer {
+  position: sticky;
+  bottom: -22px;
+  z-index: 1;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 20px;
+  margin: 12px 0 -20px;
+  background: var(--panel);
+}
+.android dialog p {
+  margin: 6px 0 14px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.android dialog label {
+  font-weight: 550;
+  font-size: 14px;
+  color: var(--soft);
+}
+.android input:not([type="range"], [type="file"]),
+.android textarea,
+.android select {
+  border-color: var(--control);
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 400;
+  min-height: 44px;
+}
+.android :is(input, textarea)::placeholder {
+  color: var(--soft);
+  opacity: 0.8;
+}
+.android dialog .choices {
+  background: var(--pale);
+  padding: 4px;
+  border-radius: 10px;
+  margin: 0 0 14px;
+  gap: 3px;
+}
+.android dialog .choices button[aria-pressed="true"] {
+  background: var(--panel);
+  font-weight: 700;
+  box-shadow:
+    0 1px 4px #14274321,
+    inset 0 0 0 1px var(--control);
+}
+.android .formTop {
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.android .upload {
+  width: 102px;
+  flex: none;
+}
+.android dialog summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--link);
+  font-weight: 550;
+}
+.android dialog summary:after {
+  content: "＋";
+  font-size: 19px;
+}
+.android dialog details[open] summary:after {
+  content: "−";
+}
+.android dialog details {
+  margin: 0;
+}
+.android .danger,
+.android dialog .replace,
+.android .saved[data-error="true"] {
+  color: var(--error);
+}
+.android .restoreHeading {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin: 22px 0 12px;
+}
+.android dialog .restore {
+  width: 100%;
+  margin: 0;
+  border: 1px solid var(--control);
+}
+.android dialog .replace {
+  border-color: currentColor;
+}
+.android .options {
+  width: min(362px, 94%);
+}
+.android .options > button {
+  display: flex;
+  width: 100%;
+  justify-content: start;
+  gap: 12px;
+}
+.android .options select {
+  display: block;
+  width: 100%;
+}
+/* The page navigator and editing tools stay above the writing surface. */
+.tablet .writingArea {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.tablet .desk {
+  padding: 8px;
+  touch-action: none;
+  overflow-anchor: none;
+}
+.tablet .sheet {
+  box-shadow: 0 1px 6px #1522381f;
+}
+.tablet .paper {
+  background-color: #fff;
+}
+.tablet .paper줄 {
+  background-image: linear-gradient(transparent calc(100% - 1px), #d5dfe8 0);
+}
+.tablet .paper모눈 {
+  background-image:
+    linear-gradient(#dce3eb 1px, transparent 0),
+    linear-gradient(90deg, #dce3eb 1px, transparent 0);
+}
+.dark .tablet .paper {
+  background-color: #f1f2f5;
+}
+.tablet .studioHead,
+.tablet .toolbar {
+  gap: 3px;
+  padding: 3px 10px;
+  min-height: 51px;
+  color: var(--green);
+  font-size: 14px;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+.tablet .studioHead {
+  background: var(--bg);
+}
+.tablet .studioHead button,
+.tablet .toolbar button,
+.selectionActions button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+  gap: 6px;
+  flex: none;
+}
+.tablet .studioHead .bookTitle {
+  max-width: 32%;
+  min-width: 40px;
+  flex: 0 1 auto;
+  text-align: left;
+  font-size: 16px;
+}
+.tablet .saved {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 12px;
+  flex: none;
+  margin: 0 auto 0 4px;
+  min-width: 62px;
+}
+.tablet .saved svg {
+  width: 16px;
+  height: 16px;
+}
+.tablet .pageNav,
+.tablet .zoomGroup {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.tablet .pageNav {
+  margin: 0 auto 0 8px;
+}
+.tablet .pageNav button:nth-child(2) {
+  min-width: 58px;
+}
+.tablet .toolbar {
+  justify-content: safe center;
+}
+.tablet .toolbar button.tool[aria-pressed="true"] {
+  background: var(--primary);
+  color: white;
+  position: relative;
+}
+.tablet .tool[aria-pressed="true"]:after {
+  content: "";
+  height: 3px;
+  position: absolute;
+  inset: auto 12px 3px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.tablet button[aria-pressed="true"]:not(.tool, .swatch) {
+  color: var(--link);
+}
+.tablet .toolbar i {
+  height: 22px;
+  margin: 0 6px;
+}
+.tablet .palette {
+  width: 332px;
+  flex: none;
+  justify-content: center;
+  gap: 1px;
+}
+.tablet .palette .swatch {
+  min-width: 40px;
+  padding: 6px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+}
+.tablet .palette .swatch span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px #0002;
+}
+.tablet .palette .swatch[aria-pressed="true"] span {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+.tablet .palette .swatch svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.tablet .palette input {
+  width: 94px;
+  height: 40px;
+  margin: 0 4px;
+  accent-color: var(--link);
+}
+.tablet .palette output {
+  font-variant-numeric: tabular-nums;
+  min-width: 22px;
+}
+.tablet .palette button:not(.swatch) {
+  padding-inline: 14px;
+}
+.tablet .palette button:not(.swatch)[aria-pressed="true"],
+.tablet .toolbar button[aria-label="펜 전용"][aria-pressed="true"] {
+  background: var(--pale);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+.tablet .selectionTools small {
+  color: var(--purple);
+}
+.tablet .zoomLevel {
+  font-size: 13px;
+  min-width: 54px;
+}
+.tablet .selection {
+  border: 2px dashed #315f83;
+  background: #315f8310;
+}
+.selectionActions {
+  display: flex;
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  box-shadow: 0 3px 16px #0002;
+  z-index: 3;
+  padding: 3px;
+  max-width: 98%;
+  overflow: auto;
+}
+.selectionActions button {
+  flex-direction: column;
+  font-size: 12px;
+  gap: 2px;
+  min-width: 55px;
+  color: var(--green);
+}
+.selectionActions button:nth-child(6) {
+  color: var(--error);
+}
+.tablet aside {
+  padding: 0 16px 12px;
+  width: clamp(310px, 32%, 520px);
+  gap: 12px;
+}
+.tablet aside nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  height: 48px;
+}
+.tablet aside nav button {
+  min-width: 40px;
+}
+.tablet aside textarea {
+  flex: 1 0 134px;
+  line-height: 1.85;
+  font-size: 16px;
+  padding: 12px;
+}
+.tablet aside .records button {
+  gap: 10px;
+}
+.tablet aside .records strong {
+  font-size: 15px;
+}
+.tablet aside .records .cover {
+  width: 36px;
+}
+.tablet aside .noteTitle {
+  font-weight: 600;
+}
+.tablet aside p {
+  line-height: 1.6;
+}
+.tablet .muted {
+  color: var(--link);
+  display: block;
+  text-overflow: ellipsis;
+}
+.tablet .recognitionState:empty {
+  display: none;
+}
+.tablet .pageRows button > span {
+  min-width: 32px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.tablet .pageRows button[aria-current] {
+  background: var(--pale);
+  color: var(--link);
+  border-radius: 7px;
+}
+.tablet .pageRows svg {
+  margin-right: 6px;
+}
+@media (max-width: 1050px) {
+  .tablet .toolbar {
+    padding-inline: 4px;
+    gap: 1px;
+  }
+  .tablet .toolbar i {
+    margin-inline: 3px;
+  }
+  .tablet .toolbar button[aria-label="펜 전용"] span {
+    display: none;
+  }
+  .tablet .palette {
+    width: 290px;
+  }
+  .tablet .palette input {
+    width: 74px;
+  }
+  .tablet .palette .swatch {
+    min-width: 36px;
+  }
+  .tablet .studioHead button[aria-label="텍스트 변환"] span,
+  .tablet .studioHead button[aria-label="메모 열기"] span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .tablet .studioHead {
+    padding-inline: 5px;
+    gap: 1px;
+  }
+  .tablet .toolbar button:not(.swatch) {
+    min-width: 40px;
+  }
+  .tablet .toolbar i {
+    margin-inline: 2px;
+  }
+  .tablet .palette {
+    width: 258px;
+  }
+  .tablet .palette .swatch {
+    min-width: 33px;
+    padding: 4px;
+  }
+  .tablet .palette input {
+    width: 56px;
+  }
+  .tablet .palette .swatch span {
+    width: 21px;
+    height: 21px;
+  }
+}
+@media (min-width: 752px) and (max-width: 797px) {
+  .tablet .toolbar i {
+    display: none;
+  }
+  .tablet .toolbar button:not(.swatch) {
+    min-width: 38px;
+  }
+}
+@media (max-width: 751px) {
+  .tablet .toolbar {
+    flex-wrap: wrap;
+  }
+  .tablet .palette {
+    width: 100%;
+    order: 2;
+    height: 42px;
+  }
+  .tablet .palette .swatch {
+    min-width: 42px;
+  }
+  .tablet .palette input {
+    width: 102px;
+  }
+  .tablet .studioHead button[aria-label="기록 정보"] svg,
+  .tablet .saved span {
+    display: none;
+  }
+  .tablet .saved {
+    min-width: 18px;
+  }
+  .android .wrap {
+    gap: 20px;
+  }
+}
+@media (max-width: 720px) {
+  .tablet aside {
+    width: 100%;
+    height: 50%;
+    padding: 0 16px 8px;
+  }
+  .tablet .pageNav {
+    margin-inline: auto;
+  }
+  .tablet .studioHead button,
+  .tablet .toolbar button:not(.swatch) {
+    min-width: 38px;
+  }
+  .android .wrap {
+    height: auto;
+    padding: 5px 0;
+    gap: 6px;
+  }
+  .android .wrap nav {
+    height: 48px;
+  }
+  .android .filters {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .android .filters button {
+    padding-inline: 9px;
+  }
+  .android .findIcon {
+    top: 13px;
+  }
+  .android .find input[type="search"] {
+    flex-basis: 100%;
+  }
+  .android .find select {
+    max-width: 33%;
+  }
+  .android .grid {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  }
+  .android dialog {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 550px) {
+  .tablet .studioHead,
+  .tablet .toolbar {
+    flex-wrap: wrap;
+  }
+  .tablet .studioHead .bookTitle {
+    flex: 1 1 0;
+  }
+  .tablet .pageNav {
+    order: 1;
+    width: 100%;
+    justify-content: center;
+  }
+  .tablet .toolbar i {
+    display: none;
+  }
+  .tablet .toolbar button:not(.swatch) {
+    min-width: 33px;
+  }
+  .tablet .palette input {
+    width: 62px;
+  }
+  .tablet .palette .swatch {
+    min-width: 34px;
+  }
+  .selectionActions button {
+    min-width: 40px;
+  }
+  .tablet .toolbar .zoomGroup {
+    display: none;
+  }
+  .android .wrap {
+    padding-top: 8px;
+  }
+  .android .wrap nav {
+    order: 2;
+    width: 100%;
+  }
+  .android .wrap nav button {
+    flex: 1;
+  }
+  .android .filters .row {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .android .grid {
+    gap: 18px;
+  }
+  .android .upload {
+    width: 80px;
+  }
+}
+@media (max-height: 520px) {
+  .android dialog header,
+  .android dialog footer {
+    position: static;
+  }
+  .tablet aside {
+    gap: 6px;
+  }
+  .tablet aside nav {
+    height: 44px;
+  }
+  .tablet aside textarea {
+    flex-basis: 94px;
+  }
+}

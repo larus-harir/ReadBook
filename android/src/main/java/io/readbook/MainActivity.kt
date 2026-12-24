@@ -178,7 +178,14 @@ class MainActivity: Activity() {
         }
     }
     override fun onBackPressed(){
-        if(reader.canGoBack()) reader.goBack() else moveTaskToBack(true)
+        // Dismiss the top dialog without leaving the current note.
+        reader.evaluateJavascript(
+            """Boolean(document.querySelector("dialog[open]")?.dispatchEvent(new Event("cancel")))"""
+        ) { handled ->
+            if (handled != "true" && !isDestroyed) {
+                if (reader.canGoBack()) reader.goBack() else moveTaskToBack(true)
+            }
+        }
     }
     override fun onDestroy(){
         reader.destroy()

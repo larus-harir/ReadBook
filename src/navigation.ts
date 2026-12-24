@@ -13,6 +13,11 @@ function center(touches: Map<number, Contact>) {
     : { ...a, distance: 0 };
 }
 
+function paperPoint(sheet: HTMLElement, from: Contact) {
+  const r = sheet.getBoundingClientRect();
+  return { x: (from.x - r.left) / r.width, y: (from.y - r.top) / r.height };
+}
+
 // Keep the point under the midpoint of the fingers anchored to the page.
 // Resize the same sheet and canvas elements throughout the gesture.
 export function resize(
@@ -20,11 +25,10 @@ export function resize(
   scale: number,
   from: Contact,
   to = from,
+  origin?: Contact,
 ) {
   const sheet = desk.querySelector<HTMLElement>(".sheet")!;
-  const before = sheet.getBoundingClientRect();
-  const x = (from.x - before.left) / before.width,
-    y = (from.y - before.top) / before.height;
+  const { x, y } = origin ?? paperPoint(sheet, from);
   sheet.style.width = scale + "%";
   sheet.style.maxWidth = scale * 9 + "px";
   const after = sheet.getBoundingClientRect();
@@ -49,10 +53,14 @@ export function useNavigation(
     const touches = new Map<number, Contact>();
     let navigating = false,
       zoom = 100;
-    let anchor: ReturnType<typeof center>,
+    let origin: Contact,
+      anchor: ReturnType<typeof center>,
       startZoom = 100;
     function reset() {
       anchor = center(touches);
+      // A scroll limit can clip one intermediate finger move. Keep the
+      // original paper point until a finger is added or removed.
+      if (touches.size === 2) origin = paperPoint(sheet, anchor);
       startZoom = zoom = parseFloat(sheet.style.width);
     }
     function event(e: PointerEvent) {
@@ -84,7 +92,7 @@ export function useNavigation(
             60,
             300,
           );
-          resize(desk, zoom, anchor, next);
+          resize(desk, zoom, anchor, next, origin);
         } else desk.scrollBy(anchor.x - next.x, anchor.y - next.y);
         anchor = { ...next, distance: anchor.distance };
       }

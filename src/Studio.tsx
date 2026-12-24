@@ -1,6 +1,10 @@
 import { useRef, useState, useEffect } from "react";
 import {
   ArrowLeft,
+  Ellipsis,
+  Check,
+  CircleAlert,
+  Clock3,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -233,13 +237,15 @@ export function Studio({
             .filter(Boolean)
             .join("\n"),
         });
-        say("인식 결과를 아래에 추가했습니다. 원본과 비교해 주세요.");
+        say("인식 결과를 추가했습니다.");
       } else say("글자를 읽지 못했습니다. 원본을 보고 직접 입력해 주세요.");
     } catch (e) {
       say(
         e instanceof Error && e.message.includes("필기")
           ? e.message
-          : "인식기를 시작하지 못했습니다. 오프라인 설치 상태를 확인하세요.",
+          : tablet
+            ? "필기를 인식할 수 없습니다. 처음 사용할 때는 인터넷에 연결해 주세요."
+            : "인식기를 시작하지 못했습니다. 오프라인 설치 상태를 확인하세요.",
       );
     } finally {
       process(false);
@@ -261,6 +267,65 @@ export function Studio({
       </label>
     );
   }
+  const previousPage = (
+    <Btn
+      label="이전 페이지"
+      disabled={!index}
+      onClick={() => open(pages[index - 1])}
+    >
+      <ChevronLeft />
+    </Btn>
+  );
+  const nextPage = (
+    <Btn
+      label="다음 페이지"
+      disabled={index === pages.length - 1}
+      onClick={() => open(pages[index + 1])}
+    >
+      <ChevronRight />
+    </Btn>
+  );
+  const paperMenu = (
+    <select
+      aria-label="노트 배경"
+      value={p.paper}
+      onChange={(e) => update({ paper: e.target.value as Page["paper"] })}
+    >
+      {["줄", "모눈", "무지"].map((s) => (
+        <option key={s} value={s}>
+          {s} 노트
+        </option>
+      ))}
+    </select>
+  );
+  const zoomButtons = (
+    <>
+      {" "}
+      <Btn
+        label="축소"
+        disabled={zoom <= 60}
+        onClick={() => magnify(zoom - 20)}
+      >
+        <Minus />
+      </Btn>
+      <button
+        className="zoomLevel"
+        title="100%로 돌아가기"
+        onClick={() => magnify(100)}
+      >
+        {zoom}%
+      </button>
+      <Btn
+        label="확대"
+        disabled={zoom >= 300}
+        onClick={() => magnify(zoom + 20)}
+      >
+        <Plus />
+      </Btn>
+    </>
+  );
+  const SaveIcon =
+    status === "저장됨" ? Check : status === "저장 중" ? Clock3 : CircleAlert;
   return (
     <div
       className={"studio" + (tablet ? " tablet" : "") + (focus ? " focus" : "")}
@@ -276,28 +341,71 @@ export function Studio({
           <Settings2 />
           {p.position ? p.position + "쪽" : "쪽수"}
         </Btn>
-        <small className="saved">{status}</small>
+        <small
+          className="saved"
+          data-error={status === "저장 실패"}
+          aria-label={status}
+        >
+          {tablet && <SaveIcon />}
+          <span>{status}</span>
+        </small>
         {localStorage.readbookConnection && (
           <small className="syncState">{cloud}</small>
         )}
-        <Btn label="페이지 목록" onClick={() => toggle("페이지")}>
-          <BookOpen />
-          {index + 1} / {pages.length}
-        </Btn>
-        <Btn label="페이지 추가" onClick={() => add(false)}>
-          <FilePlus2 />
-        </Btn>
-        <Btn label="내보내기" onClick={() => setModal("내보내기")}>
-          <Download />
-        </Btn>
-        <Btn label="메모 열기" onClick={() => toggle("메모")}>
+        <div className="pageNav">
+          {tablet && previousPage}
+          <Btn
+            label="페이지 목록"
+            aria-pressed={tablet ? panel === "페이지" : undefined}
+            onClick={() => toggle("페이지")}
+          >
+            {!tablet && <BookOpen />}
+            {index + 1} / {pages.length}
+          </Btn>
+          {tablet && nextPage}
+          <Btn label="페이지 추가" onClick={() => add(false)}>
+            <FilePlus2 />
+          </Btn>
+        </div>
+        {!tablet && (
+          <Btn label="내보내기" onClick={() => setModal("내보내기")}>
+            <Download />
+          </Btn>
+        )}
+        {tablet && (
+          <Btn label="사진 삽입" onClick={() => image.current?.click()}>
+            <ImagePlus />
+          </Btn>
+        )}
+        <Btn
+          label="메모 열기"
+          aria-pressed={tablet ? panel === "메모" : undefined}
+          onClick={() => toggle("메모")}
+        >
           <NotebookPen />
+          {tablet && <span>메모</span>}
         </Btn>
+        {tablet && (
+          <>
+            <Btn
+              label="텍스트 변환"
+              aria-pressed={panel === "옮긴 글"}
+              onClick={() => toggle("옮긴 글")}
+            >
+              <ScanText />
+              <span>텍스트 변환</span>
+            </Btn>
+            <Btn label="노트 옵션" onClick={() => setModal("노트 옵션")}>
+              <Ellipsis />
+            </Btn>
+          </>
+        )}
       </header>
       <div className="toolbar" role="toolbar" aria-label="필기 도구">
         {tools.map(([t, Icon]) => (
           <Btn
             key={t}
+            className="tool"
             label={t}
             aria-pressed={tool === t}
             onClick={() => {
@@ -347,7 +455,6 @@ export function Studio({
           </div>
         ) : (
           <div className="palette">
-            {" "}
             {colors.map((c) => (
               <Btn
                 key={c}
@@ -363,7 +470,13 @@ export function Studio({
                   setBox(undefined);
                 }}
               >
-                <span style={{ background: c }} />
+                <span style={{ background: c }}>
+                  {tablet && color === c && (
+                    <Check
+                      style={{ color: c === colors[4] ? "#253449" : "white" }}
+                    />
+                  )}
+                </span>
               </Btn>
             ))}
             <input
@@ -392,9 +505,17 @@ export function Studio({
         >
           <Redo2 />
         </Btn>
-        <Btn label="사진 삽입" onClick={() => image.current?.click()}>
-          <ImagePlus />
-        </Btn>
+        {tablet ? (
+          <>
+            <i />
+            <div className="zoomGroup">{zoomButtons}</div>
+            <i />
+          </>
+        ) : (
+          <Btn label="사진 삽입" onClick={() => image.current?.click()}>
+            <ImagePlus />
+          </Btn>
+        )}
         <input
           ref={image}
           type="file"
@@ -430,7 +551,8 @@ export function Studio({
             setPen(!penOnly);
           }}
         >
-          <PenTool />펜 전용
+          <PenTool />
+          <span>펜 전용</span>
         </Btn>
         <Btn
           label="집중 모드"
@@ -441,59 +563,72 @@ export function Studio({
         </Btn>
       </div>
       <div className="work">
-        {tablet && box?.group && (
-          <div className="selectionActions" role="group" aria-label="선택 편집">
-            <Btn
-              label="선택 축소"
-              disabled={Math.max(box.w, box.h) < 8}
-              onClick={() => adjust(0.8)}
+        <div className="writingArea">
+          {tablet && box?.group && (
+            <div
+              className="selectionActions"
+              role="group"
+              aria-label="선택 편집"
             >
-              <Shrink />
-            </Btn>
-            <Btn label="선택 확대" onClick={() => adjust(1.25)}>
-              <Expand />
-            </Btn>
-            <Btn label="오른쪽으로 90도 회전" onClick={() => adjust(1, true)}>
-              <RotateCw />
-            </Btn>
-            <Btn
-              label="선택 복사"
-              onClick={() => {
-                clipboard.current = box.group;
-                showCopy(true);
-              }}
+              <Btn
+                label="선택 축소"
+                disabled={Math.max(box.w, box.h) < 8}
+                onClick={() => adjust(0.8)}
+              >
+                <Shrink />
+                <span>축소</span>
+              </Btn>
+              <Btn label="선택 확대" onClick={() => adjust(1.25)}>
+                <Expand />
+                <span>확대</span>
+              </Btn>
+              <Btn label="오른쪽으로 90도 회전" onClick={() => adjust(1, true)}>
+                <RotateCw />
+                <span>회전</span>
+              </Btn>
+              <Btn
+                label="선택 복사"
+                onClick={() => {
+                  clipboard.current = box.group;
+                  showCopy(true);
+                }}
+              >
+                <Copy />
+                <span>복사</span>
+              </Btn>
+              <Btn label="복제" onClick={() => adjust(1, false, true)}>
+                <CopyPlus />
+                <span>복제</span>
+              </Btn>
+              <Btn
+                label="선택 삭제"
+                onClick={() => {
+                  commit(withoutSelection(p, box));
+                  setBox(undefined);
+                }}
+              >
+                <Trash2 />
+                <span>삭제</span>
+              </Btn>
+              <Btn label="선택 해제" onClick={() => setBox(undefined)}>
+                <X />
+                <span>해제</span>
+              </Btn>
+            </div>
+          )}
+          <div className="desk" ref={desk}>
+            <div
+              className="sheet"
+              style={{ width: zoom + "%", maxWidth: zoom * 9 }}
             >
-              <Copy />
-            </Btn>
-            <Btn label="복제" onClick={() => adjust(1, false, true)}>
-              <CopyPlus />
-            </Btn>
-            <Btn
-              label="선택 삭제"
-              onClick={() => {
-                commit(withoutSelection(p, box));
-                setBox(undefined);
-              }}
-            >
-              <Trash2 />
-            </Btn>
-            <Btn label="선택 해제" onClick={() => setBox(undefined)}>
-              <X />
-            </Btn>
-          </div>
-        )}
-        <div className="desk" ref={desk}>
-          <div
-            className="sheet"
-            style={{ width: zoom + "%", maxWidth: zoom * 9 }}
-          >
-            <Paper
-              active
-              rubber={tablet ? { partial, diameter } : undefined}
-              onZoom={tablet ? setZoom : undefined}
-              page={p}
-              {...{ box, setBox, commit, tool, color, width, penOnly }}
-            />
+              <Paper
+                active
+                rubber={tablet ? { partial, diameter } : undefined}
+                onZoom={tablet ? setZoom : undefined}
+                page={p}
+                {...{ box, setBox, commit, tool, color, width, penOnly }}
+              />
+            </div>
           </div>
         </div>
         {!focus && panel && (
@@ -545,7 +680,7 @@ export function Studio({
               <>
                 <p>
                   {window.Tablet
-                    ? "한국어 필기 획을 기기에서 인식합니다. 첫 인식 때 모델을 다운로드합니다."
+                    ? "처음 인식할 때는 인터넷 연결이 필요합니다."
                     : "기기에서 한국어를 인식합니다. 흘림체는 정확도가 낮습니다."}
                 </p>
                 <button
@@ -560,11 +695,13 @@ export function Studio({
                       ? "선택 영역 인식"
                       : "전체 필기 인식"}
                 </button>
-                <small role="status">{message}</small>
+                <small role="status" className="recognitionState">
+                  {message}
+                </small>
                 <textarea
                   aria-label="옮긴 글"
                   value={p.transcript}
-                  placeholder="원본을 보며 직접 옮기거나 인식 결과를 수정하세요."
+                  placeholder="필기를 옮겨 쓰거나 인식한 글을 수정하세요."
                   onChange={(e) => update({ transcript: e.target.value })}
                 />
                 <button
@@ -585,14 +722,54 @@ export function Studio({
             )}
             {panel === "페이지" && (
               <>
-                <button onClick={() => add(false)}>
-                  <Plus />새 페이지
-                </button>
-                <PageList
-                  pages={[...pages].reverse()}
-                  data={data}
-                  open={open}
-                />
+                {tablet ? (
+                  <div className="records pageRows">
+                    {pages.map((item, i) => (
+                      <button
+                        key={item.id}
+                        aria-current={item === p ? "page" : undefined}
+                        onClick={() => {
+                          show(undefined);
+                          open(item);
+                        }}
+                      >
+                        <span>{i + 1}</span>
+                        <div className="grow">
+                          <strong>
+                            {item.title ||
+                              item.memo ||
+                              item.transcript ||
+                              item.chapter ||
+                              "노트 " + (i + 1)}
+                          </strong>
+                          <small>
+                            {item.round}회차
+                            {item.position
+                              ? " · " + item.position + "쪽"
+                              : ""}{" "}
+                            ·{" "}
+                            {item.readDate ??
+                              new Date(item.created).toLocaleDateString(
+                                "sv-SE",
+                              )}
+                          </small>
+                        </div>
+                        {item === p && <Check />}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <button onClick={() => add(false)}>
+                      <Plus />새 페이지
+                    </button>
+                    <PageList
+                      pages={[...pages].reverse()}
+                      data={data}
+                      open={open}
+                    />
+                  </>
+                )}
                 <button onClick={() => add(true)}>새 회차 시작</button>
               </>
             )}
@@ -629,74 +806,78 @@ export function Studio({
           </aside>
         )}
       </div>
-      <footer className="studioFoot">
-        <Btn
-          label="이전 페이지"
-          disabled={!index}
-          onClick={() => open(pages[index - 1])}
-        >
-          <ChevronLeft />
-        </Btn>
-        <Btn
-          label="다음 페이지"
-          disabled={index === pages.length - 1}
-          onClick={() => open(pages[index + 1])}
-        >
-          <ChevronRight />
-        </Btn>
-        <select
-          aria-label="노트 배경"
-          value={p.paper}
-          onChange={(e) => update({ paper: e.target.value as Page["paper"] })}
-        >
-          {["줄", "모눈", "무지"].map((s) => (
-            <option key={s} value={s}>
-              {s} 노트
-            </option>
-          ))}
-        </select>
-        {!tablet && box?.group && (
+      {!tablet && (
+        <footer className="studioFoot">
+          {previousPage}
+          {nextPage}
+          {paperMenu}{" "}
+          {!tablet && box?.group && (
+            <Btn
+              label="선택 삭제"
+              onClick={() => {
+                commit(withoutSelection(p, box));
+                setBox(undefined);
+              }}
+            >
+              <Trash2 />
+              선택 삭제
+            </Btn>
+          )}
           <Btn
-            label="선택 삭제"
+            label="축소"
+            disabled={zoom <= 60}
+            onClick={() => magnify(zoom - 20)}
+          >
+            <Minus />
+          </Btn>
+          <button onClick={() => magnify(100)}>{zoom}%</button>
+          <Btn
+            label="확대"
+            disabled={zoom >= 300}
+            onClick={() => magnify(zoom + 20)}
+          >
+            <Plus />
+          </Btn>
+          <Btn
+            label="텍스트 변환"
             onClick={() => {
-              commit(withoutSelection(p, box));
-              setBox(undefined);
+              setFocus(false);
+              show("옮긴 글");
             }}
           >
-            <Trash2 />
-            선택 삭제
+            <ScanText />
+            텍스트 변환
           </Btn>
-        )}
-        <Btn
-          label="축소"
-          disabled={zoom <= 60}
-          onClick={() => magnify(zoom - 20)}
-        >
-          <Minus />
-        </Btn>
-        <button onClick={() => magnify(100)}>{zoom}%</button>
-        <Btn
-          label="확대"
-          disabled={zoom >= 300}
-          onClick={() => magnify(zoom + 20)}
-        >
-          <Plus />
-        </Btn>
-        <Btn
-          label="텍스트 변환"
-          onClick={() => {
-            setFocus(false);
-            show("옮긴 글");
-          }}
-        >
-          <ScanText />
-          텍스트 변환
-        </Btn>
-      </footer>
+        </footer>
+      )}
+      {modal === "노트 옵션" && (
+        <Modal title={modal} close={close}>
+          <label>노트 배경{paperMenu}</label>
+          <Btn
+            label="책 정보"
+            onClick={() => {
+              close();
+              edit();
+            }}
+          >
+            <BookOpen />책 정보
+          </Btn>
+          <Btn label="내보내기" onClick={() => setModal("내보내기")}>
+            <Download />
+            메모와 옮긴 글 내보내기
+          </Btn>
+        </Modal>
+      )}
       {modal === "기록 정보" && (
         <Modal title={modal} close={close}>
           <p>
             {p.round}회차 · {new Date(p.created).toLocaleString("ko-KR")} 작성
+            {tablet && p.updated !== p.created && (
+              <>
+                <br />
+                {new Date(p.updated).toLocaleString("ko-KR")} 수정
+              </>
+            )}
           </p>
           {info("title", "기록 제목")}
           <label>
