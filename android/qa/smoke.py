@@ -1,7 +1,7 @@
 """Verify rendered pixels and persisted ink on a disposable Android emulator.
 
-Android 15's shell uiautomator dump can stall in a WebView. Locate the two
-green shelf actions, paper and pen palette on the actual rendered display.
+Android 15's shell uiautomator dump can stall in a WebView. Locate the
+shelf actions, paper and pen palette on the actual rendered display.
 """
 import io
 import subprocess
@@ -59,7 +59,26 @@ def wait_screen(label, check):
     raise AssertionError(label)
 
 
+modern = False
+
+
 def resume_button(img):
+    if modern:
+        # Resume is below the first book. Ignore the register action to
+        # the right and the (possibly navy) taller cover above it.
+        w, h = img.size
+        navy = mask(img.crop((0, 0, w // 2, h)), "#253449")
+        rows = navy.resize((1, h), Image.Resampling.BOX)
+        start = None
+        for row in range(h):
+            if rows.getpixel((0, row)) > 42:
+                if start is None:
+                    start = row
+            elif start is not None:
+                if 30 <= row - start <= 60:
+                    return w // 8, (start + row) // 2
+                start = None
+        return None
     w, h = img.size
     green = mask(img, "#1a5a50")
     # Two separated rows of filled buttons, register and resume.
@@ -88,7 +107,7 @@ def paper(img):
     w,h = img.size
     if not all(mask(img, c).getbbox() for c in ("#20599b","#b83239","#ffcd36")):
         return None
-    box = mask(img, "#fffef9").getbbox()
+    box = mask(img, "#ffffff" if modern else "#fffef9").getbbox()
     if box and box[2]-box[0] > w*0.65 and box[3]-box[1] > h*0.35:
         return box
 
@@ -148,6 +167,35 @@ x1,x2=left+(right-left)//4,right-(right-left)//4
 logical_y=(y-old_top)/(old_right-old_left)
 y=round(top+(right-left)*logical_y)
 wait_screen("Ink survived 0.2 to 0.3 upgrade",has_stroke)
+
+adb("shell","am","force-stop",PACKAGE)
+stage(adb("install","-r","new.apk",timeout=90))
+assert "versionName=0.4" in adb("shell","dumpsys","package",PACKAGE)
+modern = True
+launch()
+
+
+def upgraded_stroke(img):
+    # New toolbar and paper margins shift the existing stroke a little.
+    # Locate the same long pen trail before testing button input on it.
+    region = mask(img.crop((x1, y-60, x2, y+61)), "#242d38")
+    rows = region.resize((1, region.height), Image.Resampling.BOX)
+    hits = [i for i in range(region.height) if rows.getpixel((0,i)) > 215]
+    if hits:
+        return y-60+hits[len(hits)//2]
+
+
+y = wait_screen("Ink survived 0.3 to 0.4 upgrade", upgraded_stroke)
+assert has_stroke(screen())
+
+# Open note options one toolbar row above the yellow pen swatch.
+img = screen()
+swatch = mask(img, "#ffcd36").getbbox()
+assert swatch
+adb("shell", "input", "tap", str(img.width - 28), str((swatch[1]+swatch[3])//2 - 51))
+wait_screen("Note options dimmed the paper", lambda img: not paper(img))
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait_screen("Note survived system Back from options", lambda img: paper(img) and has_stroke(img))
 stage(adb("install","-r","/tmp/probe.apk",timeout=90))
 
 
