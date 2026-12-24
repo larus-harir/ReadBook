@@ -188,14 +188,6 @@ def upgraded_stroke(img):
 y = wait_screen("Ink survived 0.3 to 0.4 upgrade", upgraded_stroke)
 assert has_stroke(screen())
 
-# Open note options one toolbar row above the yellow pen swatch.
-img = screen()
-swatch = mask(img, "#ffcd36").getbbox()
-assert swatch
-adb("shell", "input", "tap", str(img.width - 28), str((swatch[1]+swatch[3])//2 - 51))
-wait_screen("Note options dimmed the paper", lambda img: not paper(img))
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-wait_screen("Note survived system Back from options", lambda img: paper(img) and has_stroke(img))
 stage(adb("install","-r","/tmp/probe.apk",timeout=90))
 
 
@@ -252,4 +244,32 @@ if "--reboot-ci-emulator" in sys.argv:
     launch()
     wait_screen("Ink persisted after emulator reboot",lambda img:
                 all(line_width(img,y+d)>150 for d in (-110,0,110)))
+# Locate the visible ellipsis instead of guessing the right edge of a
+# scrollable toolbar. The CI system image can use a different font scale.
+time.sleep(1)
+img = screen()
+swatch = mask(img, "#ffcd36").getbbox()
+assert swatch
+row = (swatch[1]+swatch[3])//2 - 51
+strip = img.crop((img.width-64, row-17, img.width, row+18))
+dark = strip.convert("L").point([255 if i<146 else 0 for i in range(256)])
+dots = dark.getbbox()
+assert dots, ("Options icon missing", swatch, row)
+tap_x = img.width-64 + (dots[0]+dots[2])//2
+tap_y = row-17 + (dots[1]+dots[3])//2
+for attempt in range(3):
+    adb("shell", "input", "tap", str(tap_x), str(tap_y))
+    time.sleep(2)
+    after = screen()
+    # The modal covers the middle ink mark. Outside the modal the
+    # white paper darkens, even when WebView leaves the header unchanged.
+    center = mask(after.crop((x1,y-10,x2,y+11)), "#242d38").getbbox()
+    if not center and max(after.getpixel((40,y-50))) < 200:
+        break
+else:
+    raise AssertionError(("Options did not open", swatch, dots, tap_x, tap_y,
+                          after.getpixel((40,y-50)), center))
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait_screen("Note survived system Back from options", lambda img:
+            paper(img) and all(line_width(img,y+d)>150 for d in (-110,0,110)))
 stream.terminate()
