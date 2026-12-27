@@ -48,6 +48,7 @@ import {
 } from "./drawing";
 import { resize } from "./navigation";
 import { tablet } from "./tablet";
+import { Transcription } from "./Transcription";
 const tools = [
   ["펜", Pen],
   ["형광펜", Highlighter],
@@ -676,13 +677,16 @@ export function Studio({
                 </button>
               </>
             )}
-            {panel === "옮긴 글" && (
+            {panel === "옮긴 글" && tablet && (
+              <Transcription
+                page={p}
+                box={box}
+                save={(transcript) => update({ transcript })}
+              />
+            )}
+            {panel === "옮긴 글" && !tablet && (
               <>
-                <p>
-                  {window.Tablet
-                    ? "처음 인식할 때는 인터넷 연결이 필요합니다."
-                    : "기기에서 한국어를 인식합니다. 흘림체는 정확도가 낮습니다."}
-                </p>
+                <p>기기에서 한국어를 인식합니다. 흘림체는 정확도가 낮습니다.</p>
                 <button
                   className="primary"
                   disabled={processing}

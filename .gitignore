@@ -30,3 +30,4 @@ android/src/main/assets/
 .dev.vars*
 .wrangler/
 wrangler.remote.json
+android/src/androidTest/assets/examples.json

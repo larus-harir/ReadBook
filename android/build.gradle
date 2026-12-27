@@ -8,10 +8,11 @@ android {
     buildToolsVersion '35.0.0'
     defaultConfig {
         applicationId 'io.readbook.reader'
+        testInstrumentationRunner 'io.readbook.InkComparison'
         minSdk 26
         targetSdk 35
         versionCode = (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
-        versionName '0.4'
+        versionName '0.5'
         resValue 'string', 'app_name', new groovy.json.JsonSlurper().parseText(rootProject.file('../brand.json').text)['name'].toString()
     }
     signingConfigs {

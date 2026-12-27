@@ -1,4 +1,4 @@
-import { useStylus, digitalInk, tablet } from "./tablet";
+import { useStylus } from "./tablet";
 import { flushSync } from "react-dom";
 import { useRef, useLayoutEffect, type PointerEvent as PE } from "react";
 import type { Page, Point, Stroke } from "./data";
@@ -28,7 +28,7 @@ function segment(ctx: CanvasRenderingContext2D, s: Stroke, a: Point, b: Point) {
   ctx.lineTo(b.x + 0.001, b.y);
   ctx.stroke();
 }
-function paint(ctx: CanvasRenderingContext2D, s: Stroke) {
+export function paint(ctx: CanvasRenderingContext2D, s: Stroke) {
   if (s.marker) {
     ctx.strokeStyle = s.color;
     ctx.lineWidth = s.width;
@@ -371,7 +371,6 @@ export function Paper({
 export async function recognize(page: Page, box?: Selection) {
   const ink = box ? groupAt(page, box).ink : page.ink;
   if (!ink.length) throw Error("인식할 필기가 없습니다.");
-  if (tablet) return digitalInk(ink);
   // Split lines at clear horizontal gaps. Avoid separating the components of one Korean syllable.
   const bands = ink
     .map((stroke) => {

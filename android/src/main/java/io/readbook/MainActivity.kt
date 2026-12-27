@@ -15,6 +15,7 @@ import androidx.webkit.WebViewFeature
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -25,6 +26,11 @@ class MainActivity: Activity() {
     private var capture: Uri? = null
     private var export: String? = null
     private var saveId = 0
+
+    private val relay by lazy { InkRelay(this) { id, payload ->
+        if (!isDestroyed) reader.evaluateJavascript("window.relayResult?.($id,$payload)", null)
+    } }
+    private var recognizer: DigitalInkRecognizer? = null
 
     private fun saved(id: Int, ok: Boolean) {
         if (!isDestroyed) reader.evaluateJavascript("window.savedFile?.($id,$ok)", null)
@@ -69,6 +75,7 @@ class MainActivity: Activity() {
                     "bounds" -> reader.sheet = data.optJSONObject("sheet")
                     "painted" -> reader.acknowledge(data.getInt("id"))
                     "recognize" -> recognize(data)
+                    "relayConfig", "relayStatus", "transcribe" -> relay.handle(data)
                     "save" -> {
                         val id = data.getInt("id")
                         if (export != null) {
@@ -123,36 +130,49 @@ class MainActivity: Activity() {
 
     private fun recognize(data: JSONObject){
         val id = data.getInt("id")
-        fun reply(text:String){
-            if(!isDestroyed) reader.evaluateJavascript("window.inkResult?.($id,${JSONObject.quote(text)})",null)
+        fun reply(candidates: List<String> = emptyList(), error: String = "") {
+            if (isDestroyed) return
+            val words = JSONArray(candidates)
+            reader.evaluateJavascript("window.inkResult?.($id,$words,${JSONObject.quote(error)})", null)
         }
-        val modelId = DigitalInkRecognitionModelIdentifier.fromLanguageTag("ko") ?: return reply("")
+        val modelId = DigitalInkRecognitionModelIdentifier.fromLanguageTag("ko")
+            ?: return reply(error = "model")
         val model = DigitalInkRecognitionModel.builder(modelId).build()
         val input = Ink.builder()
         val strokes = data.getJSONArray("ink")
-        for(i in 0 until strokes.length()){
+        for (i in 0 until strokes.length()) {
             val stroke = Ink.Stroke.builder()
             val pts = strokes.getJSONObject(i).getJSONArray("points")
-            for(j in 0 until pts.length()){
+            for (j in 0 until pts.length()) {
                 val p = pts.getJSONObject(j)
-                stroke.addPoint(Ink.Point.create(p.getDouble("x").toFloat(),p.getDouble("y").toFloat()))
+                val x = p.getDouble("x").toFloat()
+                val y = p.getDouble("y").toFloat()
+                stroke.addPoint(if (p.has("time")) Ink.Point.create(x, y, p.getLong("time"))
+                                else Ink.Point.create(x, y))
             }
             input.addStroke(stroke.build())
         }
-        fun runRecognition(){
-            val client = DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(model).build())
-            client.recognize(input.build()).addOnSuccessListener { reply(it.candidates.firstOrNull()?.text ?: "") }
-                .addOnFailureListener { reply("") }.addOnCompleteListener { client.close() }
+        val context = RecognitionContext.builder()
+            .setWritingArea(WritingArea(data.getDouble("width").toFloat(), data.getDouble("height").toFloat()))
+            .setPreContext(data.optString("before").takeLast(20)).build()
+        fun runRecognition() {
+            if (isDestroyed) return
+            val client = recognizer ?: DigitalInkRecognition
+                .getClient(DigitalInkRecognizerOptions.builder(model).build()).also { recognizer = it }
+            client.recognize(input.build(), context).addOnSuccessListener { result ->
+                reply(result.candidates.map { it.text }.filter { it.isNotBlank() }.distinct().take(3))
+            }.addOnFailureListener { reply(error = "recognition") }
         }
+        if (recognizer != null) return runRecognition()
         val manager = RemoteModelManager.getInstance()
         manager.isModelDownloaded(model).addOnSuccessListener { ready ->
-            if(ready) runRecognition()
+            if (ready) runRecognition()
             else {
                 Toast.makeText(this,"한국어 필기 모델 다운로드 중",Toast.LENGTH_LONG).show()
                 manager.download(model,DownloadConditions.Builder().build())
-                    .addOnSuccessListener { runRecognition() }.addOnFailureListener { reply("") }
+                    .addOnSuccessListener { runRecognition() }.addOnFailureListener { reply(error = "model") }
             }
-        }.addOnFailureListener { reply("") }
+        }.addOnFailureListener { reply(error = "model") }
     }
 
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
@@ -188,6 +208,7 @@ class MainActivity: Activity() {
         }
     }
     override fun onDestroy(){
+        recognizer?.close()
         reader.destroy()
         super.onDestroy()
     }

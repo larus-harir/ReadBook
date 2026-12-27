@@ -250,3 +250,35 @@ export function erase(
   }
   return ink;
 }
+
+// For transcription, never include the off-screen tail of a crossing stroke.
+// The editing selection intentionally keeps entire strokes.
+export function cropInk(ink: Stroke[], b: Box): Stroke[] {
+  const pieces: Stroke[] = [];
+  for (const s of ink) {
+    if (s.points.every((p) => inside(b, p))) {
+      pieces.push(s);
+      continue;
+    }
+    let part: Point[] | undefined;
+    for (let i = 1; i < s.points.length; i++) {
+      const a = s.points[i - 1],
+        z = s.points[i],
+        t: [number, number] = [0, 1];
+      if (
+        !clip(t, a.x, z.x - a.x, b.x, b.x + b.w) ||
+        !clip(t, a.y, z.y - a.y, b.y, b.y + b.h)
+      ) {
+        part = undefined;
+        continue;
+      }
+      if (!part) {
+        part = [between(a, z, t[0])];
+        pieces.push({ ...s, points: part });
+      }
+      part.push(between(a, z, t[1]));
+      if (t[1] < 1) part = undefined;
+    }
+  }
+  return pieces;
+}

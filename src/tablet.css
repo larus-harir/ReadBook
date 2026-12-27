@@ -893,3 +893,97 @@
     flex-basis: 94px;
   }
 }
+
+/* Conversion stays beside the original. The proof sheet never edits the ink. */
+.tablet .method {
+  background: var(--pale);
+  border-radius: 10px;
+  flex: none;
+  padding: 3px;
+  gap: 4px;
+}
+.tablet .method button {
+  flex: 1;
+  padding: 4px;
+  font-size: 14px;
+}
+.tablet .method button[aria-pressed="true"] {
+  background: var(--panel);
+  box-shadow:
+    0 1px 4px #131d2c30,
+    inset 0 0 0 1px var(--control);
+}
+.tablet aside small,
+.proof small {
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.relaySetting,
+.proofText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.relaySetting button,
+.proofText > button {
+  color: var(--link);
+  border: 1px solid var(--control);
+}
+.android dialog:has(.proof) {
+  width: min(980px, 95%);
+}
+.proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.sourceInk {
+  overflow: auto;
+  max-height: 58dvh;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  align-self: start;
+}
+.sourceInk img {
+  width: 100%;
+  display: block;
+  object-fit: contain;
+  max-height: 1500px;
+}
+.android .proofText textarea {
+  width: 100%;
+  margin-top: 6px;
+  height: 36dvh;
+  min-height: 110px;
+  font-size: 16px;
+  line-height: 1.8;
+  padding: 10px;
+}
+.android .proofText p {
+  white-space: pre-wrap;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.proofText details button {
+  display: block;
+  white-space: normal;
+  text-align: left;
+}
+.proofText .hint {
+  padding: 10px;
+  background: var(--pale);
+}
+.proof .unclear {
+  color: var(--error);
+}
+@media (max-width: 670px) {
+  .proof {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .sourceInk {
+    max-height: 25dvh;
+  }
+}
