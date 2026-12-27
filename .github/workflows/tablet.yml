@@ -24,6 +24,8 @@ jobs:
           echo "02031bf436a7914a4b9043b7983bbf48cf30ca200d4e211f93c6a54699274611  test.apk" | sha256sum -c -
           curl -fsSL --retry 7 --retry-all-errors "${root}downloads/v0.4.0-test.6/Readbook-tablet-test.apk" -o new.apk
           echo "ba890696f66c3393d5308658882130a02922725ee944100f202ba8f0c023ccfb  new.apk" | sha256sum -c -
+          curl -fsSL --retry 7 --retry-all-errors "${root}downloads/v0.5.0-test.7/Readbook-tablet-test.apk" -o ink.apk
+          echo "b0b69f0b092500421e4a3b1c1631ce7a52d29c866306745a8d9c956df9b4c46b  ink.apk" | sha256sum -c -
       - name: Build standalone input probe
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"

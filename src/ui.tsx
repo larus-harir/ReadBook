@@ -33,10 +33,12 @@ export function Btn({
   return <button type="button" title={label} aria-label={label} {...props} />;
 }
 export function Modal({
+  busy = false,
   title,
   close,
   children,
 }: {
+  busy?: boolean;
   title: string;
   close: () => void;
   children: ReactNode;
@@ -48,13 +50,16 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+        else close();
+      }}
       aria-label={title}
       className={title === "노트 옵션" ? "options" : undefined}
     >
       <header>
         <h2>{title}</h2>
-        <Btn label="닫기" onClick={close}>
+        <Btn label="닫기" disabled={busy} onClick={close}>
           <X />
         </Btn>
       </header>

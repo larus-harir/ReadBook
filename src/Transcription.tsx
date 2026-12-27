@@ -51,6 +51,7 @@ export function Transcription({
 }) {
   const [ai, setAI] = useState(false);
   const [host, setHost] = useState("");
+  const [magnified, zoom] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, say] = useState("");
   const [preview, show] = useState<Preview>();
@@ -113,19 +114,14 @@ export function Transcription({
     return { text, readings, skipped };
   }
   function start() {
+    zoom(false);
     void run(async () => {
       const ink = selectedInk(page.ink, box);
       if (ai) {
         const cached = last.current;
         const hint =
           cached?.source === page.ink && cached.box === box ? cached.text : "";
-        show({
-          image: raster(ink),
-          ink,
-          hint: "",
-          draft: undefined,
-          choices: undefined,
-        });
+        show({ image: raster(ink), ink, hint: "" });
         if (hint) say("같은 범위의 기본 변환 결과를 함께 보낼 수 있습니다.");
         return;
       }
@@ -157,7 +153,7 @@ export function Transcription({
   function submit() {
     if (!preview || reviewing || !host || !connected) return;
     void run(async () => {
-      say("이미지를 전송했습니다. 판독 중…");
+      say("AI가 필기를 판독 중입니다…");
       const result = await relay("transcribe", {
         image: preview.image,
         hint: preview.hint,
@@ -223,7 +219,8 @@ export function Transcription({
         </div>
       ) : (
         <small>
-          기기에서 한국어로 변환합니다. 첫 사용 시 인터넷이 필요합니다.
+          사진과 형광펜을 제외한 필기를 기기에서 읽습니다. 첫 사용 시 인터넷이
+          필요합니다.
         </small>
       )}
       <button
@@ -257,6 +254,7 @@ export function Transcription({
       </button>
       {preview && (
         <Modal
+          busy={busy}
           title={reviewing ? "변환 결과 확인" : scope + " 전송 전 확인"}
           close={() => {
             if (!busy) {
@@ -267,7 +265,14 @@ export function Transcription({
         >
           <div className="proof">
             <div className="sourceInk">
-              <img src={preview.image} alt={scope + " 원본"} />
+              <button
+                className="proofZoom"
+                aria-label="원본 확대"
+                aria-pressed={magnified}
+                onClick={() => zoom(!magnified)}
+              >
+                <img src={preview.image} alt={scope + " 원본"} />
+              </button>
             </div>
             <div className="proofText">
               {reviewing ? (
@@ -287,42 +292,45 @@ export function Transcription({
                       [판독 불가] 부분은 원본을 확인해 주세요.
                     </small>
                   )}
-                  {preview.choices?.map(
-                    ({ choices }, i) =>
-                      choices.length > 1 && (
-                        <details key={i}>
-                          <summary>{i + 1}줄 다른 후보</summary>
-                          {choices.map((word) => (
-                            <button
-                              key={word}
-                              disabled={
-                                compose(preview.choices!) !== preview.draft
-                              }
-                              onClick={() => {
-                                const lines = preview.choices!.map((line, j) =>
-                                  i === j
-                                    ? {
-                                        ...line,
-                                        choices: [
-                                          word,
-                                          ...choices.filter((c) => c !== word),
-                                        ],
-                                      }
-                                    : line,
-                                );
-                                show({
-                                  ...preview,
-                                  choices: lines,
-                                  draft: compose(lines),
-                                });
-                              }}
-                            >
-                              {word}
-                            </button>
-                          ))}
-                        </details>
-                      ),
-                  )}
+                  {preview.choices &&
+                    compose(preview.choices) === preview.draft &&
+                    preview.choices.map(
+                      ({ choices }, i) =>
+                        choices.length > 1 && (
+                          <details key={i}>
+                            <summary>{i + 1}줄 다른 후보</summary>
+                            {choices.map((word) => (
+                              <button
+                                key={word}
+                                aria-pressed={word === choices[0]}
+                                onClick={() => {
+                                  const lines = preview.choices!.map(
+                                    (line, j) =>
+                                      i === j
+                                        ? {
+                                            ...line,
+                                            choices: [
+                                              word,
+                                              ...choices.filter(
+                                                (c) => c !== word,
+                                              ),
+                                            ],
+                                          }
+                                        : line,
+                                  );
+                                  show({
+                                    ...preview,
+                                    choices: lines,
+                                    draft: compose(lines),
+                                  });
+                                }}
+                              >
+                                {word}
+                              </button>
+                            ))}
+                          </details>
+                        ),
+                    )}
                   {page.transcript && (
                     <details>
                       <summary>현재 옮긴 글</summary>
@@ -340,11 +348,13 @@ export function Transcription({
               ) : (
                 <>
                   <p>
-                    위 필기 이미지를 개인 중계 서버와 OpenAI에 전송합니다.
-                    사용량에 따라 요금이 발생합니다.
+                    필기 이미지{preview.hint ? "와 아래 참고문을" : "를"}{" "}
+                    OpenAI에 전송합니다. 사용량에 따라 요금이 발생합니다.
                   </p>
+                  <small>중계 서버 · {host.replace("https://", "")}</small>
                   <small>
-                    책 정보, 사진, 메모, 기존 옮긴 글은 보내지 않습니다.
+                    책 정보, 사진, 메모, 기존 옮긴 글은 보내지 않습니다. 이미지
+                    안의 글씨는 모두 전송됩니다.
                   </small>
                   <button
                     disabled={busy}

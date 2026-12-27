@@ -950,7 +950,6 @@
   width: 100%;
   display: block;
   object-fit: contain;
-  max-height: 1500px;
 }
 .android .proofText textarea {
   width: 100%;
@@ -985,5 +984,38 @@
   }
   .sourceInk {
     max-height: 25dvh;
+  }
+}
+
+.tablet .proofZoom,
+.tablet .proofZoom:hover,
+.android .proofZoom:active:not(:disabled) {
+  display: block;
+  padding: 0;
+  width: 100%;
+  background: white;
+  cursor: zoom-in;
+}
+.tablet .proofZoom[aria-pressed="true"] {
+  width: 200%;
+  cursor: zoom-out;
+}
+.tablet .proofText details button[aria-pressed="true"] {
+  font-weight: 700;
+  background: var(--pale);
+}
+.android .proofText .recognitionState {
+  color: var(--link);
+  font-size: 14px;
+}
+@media (max-height: 520px) {
+  .android dialog:has(.proof) footer {
+    position: sticky;
+    bottom: -22px;
+    padding: 6px 0;
+  }
+  .android dialog:has(.proof) header {
+    height: 44px;
+    margin-bottom: 6px;
   }
 }

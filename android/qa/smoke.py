@@ -187,6 +187,11 @@ def upgraded_stroke(img):
 
 y = wait_screen("Ink survived 0.3 to 0.4 upgrade", upgraded_stroke)
 assert has_stroke(screen())
+adb("shell","am","force-stop",PACKAGE)
+stage(adb("install","-r","ink.apk",timeout=90))
+assert "versionName=0.5" in adb("shell","dumpsys","package",PACKAGE)
+launch()
+wait_screen("Ink survived 0.4 to 0.5 upgrade",has_stroke)
 
 stage(adb("install","-r","/tmp/probe.apk",timeout=90))
 

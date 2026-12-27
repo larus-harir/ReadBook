@@ -22,6 +22,7 @@ jobs:
           java-version: '17'
       - run: npm ci --ignore-scripts
       - run: npm run build
+      - run: node --test ai/worker.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Isolated D1 and two browser profiles
         run: |
